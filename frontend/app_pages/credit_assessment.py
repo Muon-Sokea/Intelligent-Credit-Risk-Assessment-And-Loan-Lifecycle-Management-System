@@ -8,12 +8,34 @@ import streamlit as st
 
 from utils.calculations import illustrative_risk_assessment
 from utils.ml_bridge import predict_default_risk
-from utils.state import add_handoff, get_record_by_id, get_records, refresh_record_metrics
+from utils.state import add_handoff, get_record_by_id, get_records, has_permission, refresh_record_metrics
 
-st.caption(
-    "Evaluate borrower risk indicators, thin-file financial inclusion evidence, and record analyst recommendations. "
-    "Illustrative risk indicators are decision-support aids—never automated lending decisions."
-)
+active_role = st.session_state.get("staff_role", "All roles (full preview)")
+can_manage_assess = has_permission(active_role, "assess.manage_recommend")
+can_final_decide = has_permission(active_role, "assess.final_decision")
+can_submit_status = has_permission(active_role, "assess.submit_status")
+
+if can_manage_assess and can_final_decide:
+    st.caption(
+        "Evaluate borrower risk indicators, thin-file financial inclusion evidence, submit analyst recommendations, "
+        "and record final lending decisions."
+    )
+elif can_manage_assess:
+    st.caption(
+        "Manage credit assessment, analyze borrower risk indicators & inclusion evidence, and submit recommendations."
+    )
+elif can_final_decide:
+    st.caption(
+        "Review credit assessment findings and analyst recommendations, and record the final lending decision."
+    )
+elif can_submit_status:
+    st.caption(
+        "Submit borrower applications for credit assessment and view current assessment status (read-only)."
+    )
+else:
+    st.caption(
+        "Read-only view of credit assessment risk results, default probability indicators, and audit trail."
+    )
 
 records = get_records()
 if not records:
@@ -166,14 +188,16 @@ with left_col:
         new_thin = inc1.toggle(
             "Thin traditional credit file",
             value=bool(record.get("thin_file", False)),
+            disabled=not can_manage_assess,
             key=f"thin_{record['application_id']}",
         )
         new_alt = inc2.toggle(
             "Alternative data verified (utility, rent, mobile money)",
             value=bool(record.get("alt_data_verified", False)),
+            disabled=not can_manage_assess,
             key=f"alt_{record['application_id']}",
         )
-        if new_thin != record.get("thin_file") or new_alt != record.get("alt_data_verified"):
+        if can_manage_assess and (new_thin != record.get("thin_file") or new_alt != record.get("alt_data_verified")):
             record["thin_file"] = new_thin
             record["alt_data_verified"] = new_alt
             refresh_record_metrics(record)
@@ -194,90 +218,162 @@ with left_col:
             st.caption("Standard credit bureau file available for this applicant.")
 
 with right_col:
-    # Analyst review & recommendation form (Recommender only — final approval is Loan manager's role)
+    locked_decision = record["status"] in {"Approved", "Disbursed", "Fully Repaid", "Rejected"}
+
+    # Analyst review & recommendation form (Credit analyst / All roles)
     with st.container(border=True):
         st.subheader("Analyst review & recommendation", icon=":material/edit_note:")
-        st.caption(
-            "Credit analysts submit a recommendation only. Final Approve / Reject decisions are made by the Loan manager."
-        )
-        locked_decision = record["status"] in {"Approved", "Disbursed", "Fully Repaid", "Rejected"}
-        with st.form(f"analyst_review_form_{record['application_id']}", clear_on_submit=True):
-            rec_options = [
-                "Pending analyst review",
-                "Recommend Approve",
-                "Recommend Approve with conditions",
-                "Request additional documentation",
-                "Recommend Decline",
-            ]
-            current_rec = record.get("recommendation", "Pending analyst review")
-            if current_rec not in rec_options:
-                rec_options.append(current_rec)
-
-            recommendation = st.selectbox(
-                "Analyst recommendation",
-                options=rec_options,
-                index=rec_options.index(current_rec),
-                disabled=locked_decision,
+        if can_manage_assess:
+            st.caption(
+                "Credit analysts submit a recommendation only. Final Approve / Reject decisions are made by the Loan manager."
             )
-            notes = st.text_area(
-                "Assessment justification & findings",
-                value="",
-                height=140,
-                placeholder="Write your findings or missing document request (clears after submit and saves to the log below)...",
-                disabled=locked_decision,
-            )
-            save_review = st.form_submit_button(
-                "Submit recommendation",
-                type="primary",
-                width="stretch",
-                disabled=locked_decision,
-            )
+            with st.form(f"analyst_review_form_{record['application_id']}", clear_on_submit=True):
+                rec_options = [
+                    "Pending analyst review",
+                    "Recommend Approve",
+                    "Recommend Approve with conditions",
+                    "Request additional documentation",
+                    "Recommend Decline",
+                ]
+                current_rec = record.get("recommendation", "Pending analyst review")
+                if current_rec not in rec_options:
+                    rec_options.append(current_rec)
 
-        if locked_decision:
-            st.caption(f"Final decision already recorded ({record['status']}).")
-
-        if save_review and not locked_decision:
-            clean_note = notes.strip()
-            record["recommendation"] = recommendation
-            if clean_note:
-                record["analyst_notes"] = clean_note
-            if recommendation in {"Recommend Approve", "Recommend Approve with conditions", "Recommend Decline"}:
-                record["status"] = "Pending Approval"
-                add_handoff(
-                    from_role="Credit analyst",
-                    to_role="Loan manager",
-                    application_id=record["application_id"],
-                    subject=f"Pending approval — {recommendation}",
-                    message=(
-                        f"{record['applicant_name']} (${record['loan_amount']:,.0f}, {record['risk_tier']}): "
-                        f"{recommendation}. {clean_note or 'Ready for Loan manager final decision.'}"
-                    ),
-                    target_page="app_pages/loan_management.py",
-                    target_slug="loan-management",
+                recommendation = st.selectbox(
+                    "Analyst recommendation",
+                    options=rec_options,
+                    index=rec_options.index(current_rec),
+                    disabled=locked_decision,
                 )
-            elif recommendation == "Request additional documentation":
-                record["status"] = "Under Review"
-                add_handoff(
-                    from_role="Credit analyst",
-                    to_role="Loan officer",
-                    application_id=record["application_id"],
-                    subject="Additional documentation requested",
-                    message=(
-                        f"{record['applicant_name']}: {clean_note or 'Please collect missing borrower documents.'}"
-                    ),
-                    target_page="app_pages/loan_applications.py",
-                    target_slug="loan-applications",
+                notes = st.text_area(
+                    "Assessment justification & findings",
+                    value="",
+                    height=140,
+                    placeholder="Write your findings or missing document request (clears after submit and saves to the log below)...",
+                    disabled=locked_decision,
                 )
-            record["activity_log"].append(
-                {
-                    "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                    "actor": st.session_state.get("staff_role", "Credit analyst"),
-                    "event": f"Analyst submitted: {recommendation} (Status: {record['status']})",
-                    "note": clean_note,
-                }
-            )
-            st.toast(f"Recommendation submitted ({record['status']}).", icon=":material/send:")
-            st.rerun()
+                save_review = st.form_submit_button(
+                    "Submit recommendation",
+                    type="primary",
+                    width="stretch",
+                    disabled=locked_decision,
+                )
+
+            if locked_decision:
+                st.caption(f"Final decision already recorded ({record['status']}).")
+
+            if save_review and not locked_decision:
+                clean_note = notes.strip()
+                record["recommendation"] = recommendation
+                if clean_note:
+                    record["analyst_notes"] = clean_note
+                if recommendation in {"Recommend Approve", "Recommend Approve with conditions", "Recommend Decline"}:
+                    record["status"] = "Pending Approval"
+                    add_handoff(
+                        from_role="Credit analyst",
+                        to_role="Loan manager",
+                        application_id=record["application_id"],
+                        subject=f"Pending approval — {recommendation}",
+                        message=(
+                            f"{record['applicant_name']} (${record['loan_amount']:,.0f}, {record['risk_tier']}): "
+                            f"{recommendation}. {clean_note or 'Ready for Loan manager final decision.'}"
+                        ),
+                        target_page="app_pages/loan_management.py",
+                        target_slug="loan-management",
+                    )
+                elif recommendation == "Request additional documentation":
+                    record["status"] = "Under Review"
+                    add_handoff(
+                        from_role="Credit analyst",
+                        to_role="Loan officer",
+                        application_id=record["application_id"],
+                        subject="Additional documentation requested",
+                        message=(
+                            f"{record['applicant_name']}: {clean_note or 'Please collect missing borrower documents.'}"
+                        ),
+                        target_page="app_pages/loan_applications.py",
+                        target_slug="loan-applications",
+                    )
+                record["activity_log"].append(
+                    {
+                        "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                        "actor": active_role,
+                        "event": f"Analyst submitted: {recommendation} (Status: {record['status']})",
+                        "note": clean_note,
+                    }
+                )
+                st.toast(f"Recommendation submitted ({record['status']}).", icon=":material/send:")
+                st.rerun()
+        else:
+            st.markdown(f"**Current status:** `{record['status']}`")
+            st.markdown(f"**Analyst recommendation:** {record.get('recommendation', 'Pending analyst review')}")
+            if record.get("analyst_notes"):
+                st.info(record["analyst_notes"], icon=":material/notes:")
+            if can_submit_status and record["status"] in {"Pending", "Under Review"}:
+                if st.button(
+                    "Submit application to assessment",
+                    type="primary",
+                    icon=":material/send:",
+                    width="stretch",
+                    key=f"lo_submit_assess_{record['application_id']}",
+                ):
+                    record["status"] = "Under Assessment"
+                    record["activity_log"].append(
+                        {
+                            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                            "actor": active_role,
+                            "event": "Submitted application to Credit Assessment",
+                        }
+                    )
+                    st.toast("Application submitted to Credit Assessment.", icon=":material/send:")
+                    st.rerun()
+
+    # Final Lending Decision panel (Loan manager / All roles)
+    if can_final_decide:
+        with st.container(border=True):
+            st.subheader("Final lending decision", icon=":material/gavel:")
+            if locked_decision:
+                st.caption(f"Final decision already recorded: **{record['status']}**.")
+            else:
+                mgr_note = st.text_input(
+                    "Decision note (optional)",
+                    placeholder="e.g. Approved with standard collateral terms...",
+                    key=f"assess_mgr_note_{record['application_id']}",
+                )
+                dec_l, dec_r = st.columns(2)
+                if dec_l.button(
+                    "Approve loan",
+                    type="primary",
+                    icon=":material/check_circle:",
+                    width="stretch",
+                    key=f"assess_approve_{record['application_id']}",
+                ):
+                    record["status"] = "Approved"
+                    record["activity_log"].append(
+                        {
+                            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                            "actor": active_role,
+                            "event": f"Final lending decision: Approved. {mgr_note.strip()}".strip(),
+                        }
+                    )
+                    st.toast(f"Approved {record['application_id']}.", icon=":material/check_circle:")
+                    st.rerun()
+                if dec_r.button(
+                    "Reject loan",
+                    icon=":material/cancel:",
+                    width="stretch",
+                    key=f"assess_reject_{record['application_id']}",
+                ):
+                    record["status"] = "Rejected"
+                    record["activity_log"].append(
+                        {
+                            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                            "actor": active_role,
+                            "event": f"Final lending decision: Rejected. {mgr_note.strip()}".strip(),
+                        }
+                    )
+                    st.toast(f"Rejected {record['application_id']}.", icon=":material/cancel:")
+                    st.rerun()
 
     # Activity timeline (preserves full submitted notes)
     with st.container(border=True):

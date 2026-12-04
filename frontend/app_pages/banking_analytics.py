@@ -6,12 +6,24 @@ import pandas as pd
 import streamlit as st
 
 from utils.calculations import debt_to_income_ratio, monthly_loan_payment
-from utils.state import LOAN_PURPOSES, get_records, records_to_dataframe
+from utils.state import LOAN_PURPOSES, get_records, has_permission, records_to_dataframe
 
-st.caption(
-    "Portfolio-level composition, financial inclusion comparisons, and macro-economic stress simulations "
-    "built from shared in-session records."
-)
+active_role = st.session_state.get("staff_role", "All roles (full preview)")
+can_export_reports = has_permission(active_role, "analytics.export_reports")
+can_macro_stress = has_permission(active_role, "analytics.macro_stress")
+
+if active_role == "Credit analyst":
+    st.caption(
+        "Credit analytics view: inspect portfolio composition and thin-file vs. traditional credit risk segments."
+    )
+elif active_role == "Loan manager":
+    st.caption(
+        "Management analytics view: inspect portfolio performance, macro stress impacts, and export management reports."
+    )
+else:
+    st.caption(
+        "Risk analytics view: analyze portfolio composition, financial inclusion segments, and macro-economic stress simulations."
+    )
 
 df = records_to_dataframe()
 
@@ -41,14 +53,33 @@ with st.grid(4, gap="medium"):
     thin_pct = (filtered["Thin File"].mean()) * 100.0
     st.metric("Thin-file share", f"{thin_pct:.0f}%", f"{int(filtered['Thin File'].sum())} applicants", delta_color="off", border=True, height="stretch")
 
-tab_mix, tab_inclusion, tab_macro = st.tabs(
-    [
-        ":material/pie_chart: Portfolio mix",
-        ":material/diversity_3: Risk & financial inclusion",
-        ":material/trending_down: Economic stress test",
-    ],
-    on_change="rerun",
-)
+if can_export_reports:
+    st.download_button(
+        "Export portfolio management report (CSV)",
+        data=filtered.to_csv(index=False).encode("utf-8"),
+        file_name="finguard_management_report.csv",
+        mime="text/csv",
+        icon=":material/download:",
+    )
+
+if can_macro_stress:
+    tab_mix, tab_inclusion, tab_macro = st.tabs(
+        [
+            ":material/pie_chart: Portfolio mix",
+            ":material/diversity_3: Risk & financial inclusion",
+            ":material/trending_down: Economic stress test",
+        ],
+        on_change="rerun",
+    )
+else:
+    tab_mix, tab_inclusion = st.tabs(
+        [
+            ":material/pie_chart: Portfolio mix",
+            ":material/diversity_3: Risk & financial inclusion",
+        ],
+        on_change="rerun",
+    )
+    tab_macro = None
 
 with tab_mix:
     if tab_mix.open:
@@ -116,63 +147,65 @@ with tab_inclusion:
                 alt="Comparison of thin-file versus traditional credit file applicants",
             )
 
-with tab_macro:
-    if tab_macro.open:
-        with st.container(border=True):
-            st.subheader("Macro-economic impact simulator")
-            st.caption(
-                "Simulate how a broad economic downturn (borrower income decline or benchmark rate hike) "
-                "affects portfolio-wide DTI and high-risk concentration."
-            )
-            s1, s2 = st.columns(2)
-            macro_income_shock = s1.slider("Portfolio borrower income shock (%)", -35, 10, -15, 5, key="macro_inc")
-            macro_rate_shock = s2.slider("Benchmark interest rate shift (pp)", -1.0, 5.0, 1.5, 0.5, key="macro_rate")
-
-            stressed_rows = []
-            for rec in get_records():
-                if rec["application_id"] not in set(filtered["Application ID"]):
-                    continue
-                base_dti = float(rec["projected_dti"])
-                st_inc = max(float(rec["monthly_income"]) * (1 + macro_income_shock / 100.0), 1.0)
-                st_rate = max(float(rec["interest_rate"]) + macro_rate_shock, 0.0)
-                st_pmt = monthly_loan_payment(float(rec["loan_amount"]), st_rate, int(rec["loan_term_months"]))
-                st_dti = debt_to_income_ratio(float(rec["monthly_debt_payment"]) + st_pmt, st_inc)
-                stressed_rows.append(
-                    {
-                        "Application ID": rec["application_id"],
-                        "Purpose": rec["loan_purpose"],
-                        "Loan Amount": float(rec["loan_amount"]),
-                        "Baseline DTI (%)": base_dti,
-                        "Stressed DTI (%)": st_dti,
-                        "DTI Shift (pp)": round(st_dti - base_dti, 1),
-                        "Stressed Flag": "High Stress" if st_dti > 50 else "Watch" if st_dti > 40 else "Resilient",
-                    }
+if tab_macro is not None:
+    with tab_macro:
+        if tab_macro.open:
+            with st.container(border=True):
+                st.subheader("Macro-economic impact simulator")
+                st.caption(
+                    "Simulate how a broad economic downturn (borrower income decline or benchmark rate hike) "
+                    "affects portfolio-wide DTI and high-risk concentration."
                 )
-            stress_df = pd.DataFrame(stressed_rows)
+                s1, s2 = st.columns(2)
+                macro_income_shock = s1.slider("Portfolio borrower income shock (%)", -35, 10, -15, 5, key="macro_inc")
+                macro_rate_shock = s2.slider("Benchmark interest rate shift (pp)", -1.0, 5.0, 1.5, 0.5, key="macro_rate")
 
-            m1, m2, m3 = st.columns(3)
-            m1.metric("Baseline avg. DTI", f"{stress_df['Baseline DTI (%)'].mean():.1f}%")
-            m2.metric(
-                "Stressed avg. DTI",
-                f"{stress_df['Stressed DTI (%)'].mean():.1f}%",
-                f"+{stress_df['DTI Shift (pp)'].mean():.1f} pp",
-                delta_color="inverse",
-            )
-            high_stress_exp = stress_df.loc[stress_df["Stressed Flag"] == "High Stress", "Loan Amount"].sum()
-            m3.metric("High-stress exposure (DTI > 50%)", f"${high_stress_exp:,.0f}")
+                stressed_rows = []
+                for rec in get_records():
+                    if rec["application_id"] not in set(filtered["Application ID"]):
+                        continue
+                    base_dti = float(rec["projected_dti"])
+                    st_inc = max(float(rec["monthly_income"]) * (1 + macro_income_shock / 100.0), 1.0)
+                    st_rate = max(float(rec["interest_rate"]) + macro_rate_shock, 0.0)
+                    st_pmt = monthly_loan_payment(float(rec["loan_amount"]), st_rate, int(rec["loan_term_months"]))
+                    st_dti = debt_to_income_ratio(float(rec["monthly_debt_payment"]) + st_pmt, st_inc)
+                    stressed_rows.append(
+                        {
+                            "Application ID": rec["application_id"],
+                            "Purpose": rec["loan_purpose"],
+                            "Loan Amount": float(rec["loan_amount"]),
+                            "Baseline DTI (%)": base_dti,
+                            "Stressed DTI (%)": st_dti,
+                            "DTI Shift (pp)": round(st_dti - base_dti, 1),
+                            "Stressed Flag": "High Stress" if st_dti > 50 else "Watch" if st_dti > 40 else "Resilient",
+                        }
+                    )
+                stress_df = pd.DataFrame(stressed_rows)
 
-            st.dataframe(
-                stress_df,
-                hide_index=True,
-                column_config={
-                    "Loan Amount": st.column_config.NumberColumn("Loan amount", format="$%,.0f"),
-                },
-                alt="Portfolio-level macro stress test results by application",
-            )
-            st.download_button(
-                "Export stress-test CSV",
-                data=stress_df.to_csv(index=False).encode("utf-8"),
-                file_name="finguard_macro_stress_test.csv",
-                mime="text/csv",
-                icon=":material/download:",
-            )
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Baseline avg. DTI", f"{stress_df['Baseline DTI (%)'].mean():.1f}%")
+                m2.metric(
+                    "Stressed avg. DTI",
+                    f"{stress_df['Stressed DTI (%)'].mean():.1f}%",
+                    f"+{stress_df['DTI Shift (pp)'].mean():.1f} pp",
+                    delta_color="inverse",
+                )
+                high_stress_exp = stress_df.loc[stress_df["Stressed Flag"] == "High Stress", "Loan Amount"].sum()
+                m3.metric("High-stress exposure (DTI > 50%)", f"${high_stress_exp:,.0f}")
+
+                st.dataframe(
+                    stress_df,
+                    hide_index=True,
+                    column_config={
+                        "Loan Amount": st.column_config.NumberColumn("Loan amount", format="$%,.0f"),
+                    },
+                    alt="Portfolio-level macro stress test results by application",
+                )
+                if can_export_reports:
+                    st.download_button(
+                        "Export stress-test CSV",
+                        data=stress_df.to_csv(index=False).encode("utf-8"),
+                        file_name="finguard_macro_stress_test.csv",
+                        mime="text/csv",
+                        icon=":material/download:",
+                    )

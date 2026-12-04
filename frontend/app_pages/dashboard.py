@@ -7,10 +7,15 @@ from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
 
-from utils.state import records_to_dataframe
+from utils.state import STAFF_ROLES, records_to_dataframe
 
+active_role = st.session_state.get("staff_role", "All roles (full preview)")
+role_focus = STAFF_ROLES.get(active_role, {}).get(
+    "dashboard_focus",
+    "Portfolio overview based on illustrative in-session banking records.",
+)
 st.caption(
-    "Portfolio overview based on illustrative in-session banking records. "
+    f"**{active_role} view:** {role_focus} "
     "Model indicators support human review and are not automated lending decisions."
 )
 

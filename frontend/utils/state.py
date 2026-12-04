@@ -14,10 +14,32 @@ from utils.calculations import (
     illustrative_risk_assessment,
 )
 
+ALL_PERMISSIONS: frozenset[str] = frozenset(
+    {
+        "apps.create_edit_submit",
+        "apps.collect_docs",
+        "apps.request_corrections",
+        "apps.approve_sensitive",
+        "apps.limited_view",
+        "assess.submit_status",
+        "assess.manage_recommend",
+        "assess.final_decision",
+        "debt.enter_financials",
+        "debt.analyze_evaluate",
+        "loans.manage_disburse_repay",
+        "loans.follow_up",
+        "loans.record_inquiry",
+        "risk.manage_monitoring",
+        "analytics.export_reports",
+        "analytics.macro_stress",
+    }
+)
+
 STAFF_ROLES: dict[str, dict[str, Any]] = {
     "All roles (full preview)": {
         "short": "All roles",
-        "description": "Full access to all seven FinGuard AI prototype modules.",
+        "description": "Full access to all seven FinGuard AI prototype modules and actions.",
+        "dashboard_focus": "Full executive & operational overview across all banking roles.",
         "pages": [
             "dashboard",
             "loan-applications",
@@ -27,33 +49,123 @@ STAFF_ROLES: dict[str, dict[str, Any]] = {
             "risk-monitoring",
             "banking-analytics",
         ],
+        "permissions": ALL_PERMISSIONS - {"apps.limited_view"},
     },
     "Loan officer": {
         "short": "Loan officer",
-        "description": "Applicant intake, document verification, and affordability checks.",
-        "pages": ["dashboard", "loan-applications", "debt-analysis"],
+        "description": "Create/edit/submit loan applications, enter initial financials, follow up loans, and view permitted alerts.",
+        "dashboard_focus": "Own workload — intake queue, pending applications, and borrower follow-ups.",
+        "pages": [
+            "dashboard",
+            "loan-applications",
+            "credit-assessment",
+            "debt-analysis",
+            "loan-management",
+            "risk-monitoring",
+        ],
+        "permissions": frozenset(
+            {
+                "apps.create_edit_submit",
+                "apps.collect_docs",
+                "assess.submit_status",
+                "debt.enter_financials",
+                "loans.follow_up",
+            }
+        ),
     },
     "Credit analyst": {
         "short": "Credit analyst",
-        "description": "Default risk review, financial inclusion assessment, and debt analysis.",
-        "pages": ["dashboard", "loan-applications", "credit-assessment", "debt-analysis"],
+        "description": "Review applications, request corrections, manage credit assessment & debt analysis, and view credit analytics.",
+        "dashboard_focus": "Assessment workload — applications awaiting credit risk evaluation and recommendation.",
+        "pages": [
+            "dashboard",
+            "loan-applications",
+            "credit-assessment",
+            "debt-analysis",
+            "loan-management",
+            "risk-monitoring",
+            "banking-analytics",
+        ],
+        "permissions": frozenset(
+            {
+                "apps.request_corrections",
+                "assess.manage_recommend",
+                "debt.enter_financials",
+                "debt.analyze_evaluate",
+            }
+        ),
     },
     "Loan manager": {
         "short": "Loan manager",
-        "description": "Approved loan servicing, repayment schedules, and overdue follow-up.",
-        "pages": ["dashboard", "loan-management", "risk-monitoring", "banking-analytics"],
+        "description": "Final lending decisions, sensitive approvals, loan disbursement/repayment management, and management reports.",
+        "dashboard_focus": "Overall performance — approval queue, active portfolio balance, and management KPIs.",
+        "pages": [
+            "dashboard",
+            "loan-applications",
+            "credit-assessment",
+            "debt-analysis",
+            "loan-management",
+            "risk-monitoring",
+            "banking-analytics",
+        ],
+        "permissions": frozenset(
+            {
+                "apps.approve_sensitive",
+                "assess.final_decision",
+                "loans.manage_disburse_repay",
+                "risk.manage_monitoring",
+                "analytics.export_reports",
+                "analytics.macro_stress",
+            }
+        ),
     },
     "Risk management officer": {
         "short": "Risk officer",
-        "description": "Early-warning alerts, portfolio quality, and macro stress testing.",
-        "pages": ["dashboard", "credit-assessment", "risk-monitoring", "banking-analytics"],
+        "description": "Monitor portfolio risk, manage early-warning alerts & risk analysis, and run macro stress analytics.",
+        "dashboard_focus": "Risk overview — high-risk exposure, PAR30, and early-warning borrower alerts.",
+        "pages": [
+            "dashboard",
+            "loan-applications",
+            "credit-assessment",
+            "debt-analysis",
+            "loan-management",
+            "risk-monitoring",
+            "banking-analytics",
+        ],
+        "permissions": frozenset(
+            {
+                "risk.manage_monitoring",
+                "analytics.export_reports",
+                "analytics.macro_stress",
+            }
+        ),
     },
     "Customer service officer": {
         "short": "Customer service",
-        "description": "Loan terms, balances, and repayment schedules for borrower inquiries.",
-        "pages": ["dashboard", "loan-management"],
+        "description": "Limited application view to collect documents, view customer loan terms, and record borrower inquiries.",
+        "dashboard_focus": "Support workload — customer loan accounts, repayment status, and document collection.",
+        "pages": [
+            "dashboard",
+            "loan-applications",
+            "loan-management",
+        ],
+        "permissions": frozenset(
+            {
+                "apps.limited_view",
+                "apps.collect_docs",
+                "loans.record_inquiry",
+            }
+        ),
     },
 }
+
+
+def has_permission(role_name: str, permission: str) -> bool:
+    """Return True if the given staff role holds the specified feature permission."""
+    role_meta = STAFF_ROLES.get(role_name)
+    if not role_meta:
+        return False
+    return permission in role_meta.get("permissions", frozenset())
 
 LOAN_PURPOSES = ("Business", "Personal", "Home", "Education", "Agriculture", "Vehicle")
 APPLICATION_STATUSES = (

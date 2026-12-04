@@ -7,11 +7,23 @@ from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
 
-from utils.state import add_handoff, get_record_by_id, get_records, records_to_dataframe
+from utils.state import add_handoff, get_record_by_id, get_records, has_permission, records_to_dataframe
 
-st.caption(
-    "Monitor borrower repayment warnings, days past due (DPD), portfolio at risk (PAR30), and log collection follow-ups."
-)
+active_role = st.session_state.get("staff_role", "All roles (full preview)")
+can_manage_monitoring = has_permission(active_role, "risk.manage_monitoring")
+
+if can_manage_monitoring:
+    st.caption(
+        "Manage portfolio risk monitoring, track days past due (DPD) and PAR30, and log collection follow-ups."
+    )
+elif active_role == "Loan officer":
+    st.caption(
+        "Read-only view of permitted early-warning risk alerts and borrower follow-up history."
+    )
+else:
+    st.caption(
+        "Read-only view of borrower risk indicators, overdue aging buckets, and early-warning signals."
+    )
 
 df = records_to_dataframe()
 active_df = df[df["Status"] == "Disbursed"]
@@ -106,38 +118,42 @@ if not active_df.empty:
         )
         rec = get_record_by_id(sel_id)
         if rec:
-            c_left, c_right = st.columns([2, 3], gap="medium")
-            with c_left:
-                with st.form(f"collection_log_form_{sel_id}"):
-                    channel = st.selectbox("Contact channel", options=["Phone call", "Branch visit", "SMS reminder", "Field visit"])
-                    outcome = st.text_area("Contact outcome & borrower notes", placeholder="Summarize borrower response or restructuring request...")
-                    promise_date = st.date_input("Promise-to-pay date", value=date.today() + timedelta(days=7))
-                    add_log = st.form_submit_button("Log follow-up", type="primary", width="stretch")
+            if can_manage_monitoring:
+                c_left, c_right = st.columns([2, 3], gap="medium")
+                with c_left:
+                    with st.form(f"collection_log_form_{sel_id}"):
+                        channel = st.selectbox("Contact channel", options=["Phone call", "Branch visit", "SMS reminder", "Field visit"])
+                        outcome = st.text_area("Contact outcome & borrower notes", placeholder="Summarize borrower response or restructuring request...")
+                        promise_date = st.date_input("Promise-to-pay date", value=date.today() + timedelta(days=7))
+                        add_log = st.form_submit_button("Log follow-up", type="primary", width="stretch")
 
-                if add_log and outcome.strip():
-                    rec["collection_logs"].insert(
-                        0,
-                        {
-                            "date": date.today().isoformat(),
-                            "officer": st.session_state.get("staff_role", "Risk officer"),
-                            "channel": channel,
-                            "outcome": outcome.strip(),
-                            "promise_date": promise_date.isoformat(),
-                        },
-                    )
-                    sender_role = st.session_state.get("staff_role", "Risk management officer")
-                    target_role = "Loan manager" if sender_role != "Loan manager" else "Risk management officer"
-                    add_handoff(
-                        from_role=sender_role if sender_role != "All roles (full preview)" else "Risk management officer",
-                        to_role=target_role,
-                        application_id=rec["application_id"],
-                        subject=f"Collection follow-up logged ({rec['loan_account_id']})",
-                        message=f"{channel}: {outcome.strip()} (Promise date: {promise_date.isoformat()})",
-                        target_page="app_pages/risk_monitoring.py",
-                        target_slug="risk-monitoring",
-                    )
-                    st.toast(f"Collection follow-up logged & {target_role} notified.", icon=":material/check_circle:")
-                    st.rerun()
+                    if add_log and outcome.strip():
+                        rec["collection_logs"].insert(
+                            0,
+                            {
+                                "date": date.today().isoformat(),
+                                "officer": active_role,
+                                "channel": channel,
+                                "outcome": outcome.strip(),
+                                "promise_date": promise_date.isoformat(),
+                            },
+                        )
+                        sender_role = active_role
+                        target_role = "Loan manager" if sender_role != "Loan manager" else "Risk management officer"
+                        add_handoff(
+                            from_role=sender_role if sender_role != "All roles (full preview)" else "Risk management officer",
+                            to_role=target_role,
+                            application_id=rec["application_id"],
+                            subject=f"Collection follow-up logged ({rec['loan_account_id']})",
+                            message=f"{channel}: {outcome.strip()} (Promise date: {promise_date.isoformat()})",
+                            target_page="app_pages/risk_monitoring.py",
+                            target_slug="risk-monitoring",
+                        )
+                        st.toast(f"Collection follow-up logged & {target_role} notified.", icon=":material/check_circle:")
+                        st.rerun()
+            else:
+                st.caption("Read-only view: logging collection follow-ups is restricted to Risk management officer and Loan manager.")
+                c_right = st.container()
 
             with c_right:
                 logs = rec.get("collection_logs") or []

@@ -8,17 +8,30 @@ import pandas as pd
 import streamlit as st
 
 from utils.calculations import build_amortization_schedule, calculate_dpd_and_bucket
-from utils.state import add_handoff, get_record_by_id, get_records, records_to_dataframe
+from utils.state import add_handoff, get_record_by_id, get_records, has_permission, records_to_dataframe
 
 active_role = st.session_state.get("staff_role", "All roles (full preview)")
-can_manage = active_role in {"All roles (full preview)", "Loan manager"}
+can_manage = has_permission(active_role, "loans.manage_disburse_repay")
+can_follow_up = has_permission(active_role, "loans.follow_up")
+can_record_inquiry = has_permission(active_role, "loans.record_inquiry")
 
-st.caption(
-    "Approve or reject recommended loan applications, disburse approved loans, inspect amortization schedules, "
-    "and record borrower repayments."
-    if can_manage
-    else "Read-only customer service view of loan terms, balances, and repayment schedules."
-)
+if can_manage:
+    st.caption(
+        "Approve or reject recommended loan applications, disburse approved loans, inspect amortization schedules, "
+        "and record borrower repayments."
+    )
+elif can_record_inquiry:
+    st.caption(
+        "Customer service view: inspect customer loan terms, balances, and repayment schedules, and record borrower inquiries."
+    )
+elif can_follow_up:
+    st.caption(
+        "Loan officer view: inspect loan status and repayment progress, and log borrower follow-ups."
+    )
+else:
+    st.caption(
+        "Read-only view of loan accounts, balances, amortization schedules, and repayment performance."
+    )
 
 df = records_to_dataframe()
 pending_approval_df = df[df["Status"] == "Pending Approval"]
@@ -355,3 +368,32 @@ with tab_payments:
                         )
                     else:
                         st.caption("No payments recorded yet.")
+
+# Borrower Inquiry / Follow-up Logger (Customer service officer & Loan officer)
+if can_record_inquiry or can_follow_up:
+    with st.container(border=True):
+        section_title = (
+            "Customer inquiry log" if (can_record_inquiry and not can_manage) else "Borrower follow-up & inquiry log"
+        )
+        st.subheader(section_title, icon=":material/support_agent:")
+        with st.form(f"loan_inquiry_form_{record['application_id']}", clear_on_submit=True):
+            note_kind = st.selectbox(
+                "Entry type",
+                options=["Customer inquiry", "Repayment follow-up", "Schedule / balance request", "Document follow-up"],
+            )
+            note_text = st.text_area(
+                "Notes",
+                placeholder="Record borrower inquiry or follow-up summary...",
+                height=80,
+            )
+            save_note = st.form_submit_button("Record entry", type="primary")
+        if save_note and note_text.strip():
+            record["activity_log"].append(
+                {
+                    "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                    "actor": active_role,
+                    "event": f"{note_kind}: {note_text.strip()}",
+                }
+            )
+            st.toast(f"{note_kind} recorded.", icon=":material/check_circle:")
+            st.rerun()

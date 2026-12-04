@@ -10,12 +10,25 @@ from utils.calculations import (
     debt_to_income_ratio,
     monthly_loan_payment,
 )
-from utils.state import get_record_by_id, get_records, refresh_record_metrics
+from utils.state import get_record_by_id, get_records, has_permission, refresh_record_metrics
 
-st.caption(
-    "Analyze borrower obligations, calculate DTI/DSCR repayment capacity, and simulate income or rate shocks "
-    "to identify over-indebtedness early."
-)
+active_role = st.session_state.get("staff_role", "All roles (full preview)")
+can_enter_fin = has_permission(active_role, "debt.enter_financials")
+can_analyze = has_permission(active_role, "debt.analyze_evaluate")
+
+if can_analyze:
+    st.caption(
+        "Analyze borrower obligations, calculate DTI/DSCR repayment capacity, and simulate income or rate shocks "
+        "to evaluate over-indebtedness."
+    )
+elif can_enter_fin:
+    st.caption(
+        "Enter and update initial borrower financial data and check preliminary DTI/DSCR affordability."
+    )
+else:
+    st.caption(
+        "Read-only view of borrower debt analysis results, DTI/DSCR indicators, and stress-test resilience."
+    )
 
 records = get_records()
 if not records:
@@ -89,15 +102,15 @@ with tab_profile:
         col_form, col_chart = st.columns([2, 3], gap="medium")
         with col_form:
             with st.container(border=True):
-                st.subheader("Update financial inputs")
+                st.subheader("Financial inputs" + ("" if can_enter_fin else " (read-only)"))
                 with st.form(f"debt_inputs_form_{record['application_id']}"):
-                    new_income = st.number_input("Monthly income / revenue ($)", min_value=100.0, value=income, step=100.0)
-                    new_expenses = st.number_input("Monthly living / operating expenses ($)", min_value=0.0, value=expenses, step=50.0)
-                    new_debt_bal = st.number_input("Existing debt balance ($)", min_value=0.0, value=float(record["existing_debt_balance"]), step=250.0)
-                    new_debt_pmt = st.number_input("Existing monthly debt payments ($)", min_value=0.0, value=existing_debt_pmt, step=25.0)
-                    save_fin = st.form_submit_button("Recalculate & save", type="primary", width="stretch")
+                    new_income = st.number_input("Monthly income / revenue ($)", min_value=100.0, value=income, step=100.0, disabled=not can_enter_fin)
+                    new_expenses = st.number_input("Monthly living / operating expenses ($)", min_value=0.0, value=expenses, step=50.0, disabled=not can_enter_fin)
+                    new_debt_bal = st.number_input("Existing debt balance ($)", min_value=0.0, value=float(record["existing_debt_balance"]), step=250.0, disabled=not can_enter_fin)
+                    new_debt_pmt = st.number_input("Existing monthly debt payments ($)", min_value=0.0, value=existing_debt_pmt, step=25.0, disabled=not can_enter_fin)
+                    save_fin = st.form_submit_button("Recalculate & save", type="primary", width="stretch", disabled=not can_enter_fin)
 
-                if save_fin:
+                if save_fin and can_enter_fin:
                     record["monthly_income"] = float(new_income)
                     record["monthly_expenses"] = float(new_expenses)
                     record["existing_debt_balance"] = float(new_debt_bal)
