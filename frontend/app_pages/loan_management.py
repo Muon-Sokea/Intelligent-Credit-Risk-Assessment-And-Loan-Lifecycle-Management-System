@@ -2,36 +2,28 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, timedelta
 
 import pandas as pd
 import streamlit as st
 
-from utils.calculations import build_amortization_schedule, calculate_dpd_and_bucket
-from utils.state import add_handoff, get_record_by_id, get_records, has_permission, records_to_dataframe
+from frontend.core.calculations import build_amortization_schedule, calculate_dpd_and_bucket
+from frontend.core.state import add_handoff, get_record_by_id, get_records, records_to_dataframe
+from frontend.core.permissions import can_perform_action, require_page_access
+from frontend.core.application_workflow import record_disbursement, record_final_decision, record_repayment
 
-active_role = st.session_state.get("staff_role", "All roles (full preview)")
-can_manage = has_permission(active_role, "loans.manage_disburse_repay")
-can_follow_up = has_permission(active_role, "loans.follow_up")
-can_record_inquiry = has_permission(active_role, "loans.record_inquiry")
+active_role = require_page_access("loan-management")
 
-if can_manage:
-    st.caption(
-        "Approve or reject recommended loan applications, disburse approved loans, inspect amortization schedules, "
-        "and record borrower repayments."
-    )
-elif can_record_inquiry:
-    st.caption(
-        "Customer service view: inspect customer loan terms, balances, and repayment schedules, and record borrower inquiries."
-    )
-elif can_follow_up:
-    st.caption(
-        "Loan officer view: inspect loan status and repayment progress, and log borrower follow-ups."
-    )
-else:
-    st.caption(
-        "Read-only view of loan accounts, balances, amortization schedules, and repayment performance."
-    )
+can_manage = can_perform_action(active_role, "application.final_decision")
+can_disburse = can_perform_action(active_role, "loan.disburse")
+can_record_repayment = can_perform_action(active_role, "loan.record_repayment")
+
+st.caption(
+    "Approve or reject recommended loan applications, disburse approved loans, inspect amortization schedules, "
+    "and record borrower repayments."
+    if can_manage
+    else "Read-only customer service view of loan terms, balances, and repayment schedules."
+)
 
 df = records_to_dataframe()
 pending_approval_df = df[df["Status"] == "Pending Approval"]
@@ -47,7 +39,7 @@ with st.grid(4, gap="medium"):
     st.metric("Active loan accounts", len(active_df), f"${active_df['Outstanding'].sum():,.0f} outstanding", delta_color="off", border=True, height="stretch")
     st.metric("Fully repaid", len(repaid_df), border=True, height="stretch")
 
-# --- Approval Queue (Loan manager / All roles) -------------------------------
+# --- Approval Queue (Loan manager) ------------------------------------------
 if can_manage:
     with st.container(border=True):
         st.subheader(
@@ -84,26 +76,27 @@ if can_manage:
                             st.badge("Pending Approval", color="blue")
 
                     dec_note = st.text_input(
-                        "Manager decision note (optional)",
-                        placeholder="e.g. Approved subject to collateral registration...",
+                        "Manager decision reason (required)",
+                        placeholder="Document the basis for this decision...",
                         key=f"mgr_note_{rec['application_id']}",
                     )
                     b_approve, b_reject = st.columns(2)
+                    awaiting_sensitive_review = any(x.get("status") == "Pending" for x in rec.get("pending_change_reviews", []))
+                    assessment_stale = bool(rec.get("assessment_requires_reassessment"))
+                    if awaiting_sensitive_review or assessment_stale:
+                        st.warning("Final approval is unavailable until pending changes are resolved and the current information is reassessed.", icon=":material/lock:")
                     if b_approve.button(
                         "Approve loan",
                         type="primary",
                         icon=":material/check_circle:",
                         key=f"mgr_approve_{rec['application_id']}",
                         width="stretch",
-                    ):
-                        rec["status"] = "Approved"
-                        rec["activity_log"].append(
-                            {
-                                "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                                "actor": active_role,
-                                "event": f"Final decision: Approved. {dec_note.strip()}".strip(),
-                            }
-                        )
+                        disabled=awaiting_sensitive_review or assessment_stale,
+                    ) and can_perform_action(active_role, "application.final_decision"):
+                        ok, message = record_final_decision(rec, active_role, True, dec_note)
+                        if not ok:
+                            st.error(message)
+                            continue
                         add_handoff(
                             from_role="Loan manager",
                             to_role="Loan officer",
@@ -125,15 +118,11 @@ if can_manage:
                         icon=":material/cancel:",
                         key=f"mgr_reject_{rec['application_id']}",
                         width="stretch",
-                    ):
-                        rec["status"] = "Rejected"
-                        rec["activity_log"].append(
-                            {
-                                "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                                "actor": active_role,
-                                "event": f"Final decision: Rejected. {dec_note.strip()}".strip(),
-                            }
-                        )
+                    ) and can_perform_action(active_role, "application.final_decision"):
+                        ok, message = record_final_decision(rec, active_role, False, dec_note)
+                        if not ok:
+                            st.error(message)
+                            continue
                         add_handoff(
                             from_role="Loan manager",
                             to_role="Loan officer",
@@ -210,7 +199,7 @@ with tab_terms:
     if tab_terms.open:
         with st.container(border=True):
             if record["status"] == "Approved":
-                if not can_manage:
+                if not can_disburse:
                     st.info("This loan is approved and awaiting disbursement by a Loan manager.", icon=":material/info:")
                 else:
                     st.subheader("Record loan disbursement")
@@ -224,26 +213,19 @@ with tab_terms:
                         disb_term = c3.number_input("Approved term (months)", min_value=6, max_value=240, value=int(record["loan_term_months"]), step=6)
                         confirm_disb = st.form_submit_button("Disburse & generate schedule", type="primary")
 
-                    if confirm_disb:
+                    if confirm_disb and can_perform_action(active_role, "loan.disburse"):
                         existing_count = sum(1 for r in get_records() if r.get("loan_account_id"))
-                        record["loan_account_id"] = f"LN-2026-{existing_count + 1:04d}"
-                        record["disbursed_date"] = disb_date
-                        record["interest_rate"] = float(disb_rate)
-                        record["loan_term_months"] = int(disb_term)
-                        record["status"] = "Disbursed"
-                        record["repayment_schedule"] = build_amortization_schedule(
+                        new_account_id = f"LN-2026-{existing_count + 1:04d}"
+                        schedule = build_amortization_schedule(
                             principal=float(record["loan_amount"]),
                             annual_rate_pct=float(disb_rate),
                             months=int(disb_term),
                             first_due_date=disb_date + timedelta(days=30),
                         )
-                        record["activity_log"].append(
-                            {
-                                "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                                "actor": active_role,
-                                "event": f"Disbursed as {record['loan_account_id']}",
-                            }
-                        )
+                        ok, message = record_disbursement(record, active_role, new_account_id, disb_date, float(disb_rate), int(disb_term), schedule)
+                        if not ok:
+                            st.error(message)
+                            st.stop()
                         add_handoff(
                             from_role="Loan manager",
                             to_role="Risk management officer",
@@ -256,7 +238,7 @@ with tab_terms:
                             target_page="app_pages/risk_monitoring.py",
                             target_slug="risk-monitoring",
                         )
-                        st.toast(f"Loan {record['loan_account_id']} disbursed & Risk officer notified.", icon=":material/check_circle:")
+                        st.toast(f"Loan {record['loan_account_id']} disbursement recorded & Risk officer notified.", icon=":material/check_circle:")
                         st.rerun()
             else:
                 st.subheader(f"Account {record['loan_account_id']} — {record['applicant_name']}")
@@ -309,7 +291,7 @@ with tab_payments:
         if not schedule:
             st.info("No active repayment schedule for this account.", icon=":material/info:")
         else:
-            if can_manage:
+            if can_record_repayment:
                 p_left, p_right = st.columns([2, 3], gap="medium")
                 with p_left:
                     with st.container(border=True):
@@ -323,31 +305,12 @@ with tab_payments:
                             pay_notes = st.text_input("Reference / notes", placeholder="Receipt # or remarks")
                             log_pay = st.form_submit_button("Record payment", type="primary", width="stretch", disabled=not unpaid_rows)
 
-                        if log_pay and pay_amount > 0:
-                            remaining_cash = float(pay_amount)
-                            for row in schedule:
-                                if remaining_cash <= 0.01:
-                                    break
-                                if row["remaining_due"] > 0.01:
-                                    applied = min(remaining_cash, float(row["remaining_due"]))
-                                    row["amount_paid"] = round(float(row["amount_paid"]) + applied, 2)
-                                    row["remaining_due"] = round(max(float(row["total_due"]) - float(row["amount_paid"]), 0.0), 2)
-                                    row["status"] = "Paid" if row["remaining_due"] <= 0.01 else "Partial"
-                                    remaining_cash = round(remaining_cash - applied, 2)
-
-                            record["payments"].append(
-                                {
-                                    "payment_id": f"PAY-{len(record['payments']) + 1:03d}",
-                                    "payment_date": pay_date,
-                                    "amount": round(float(pay_amount), 2),
-                                    "method": pay_method,
-                                    "notes": pay_notes.strip() or "Recorded in session",
-                                }
-                            )
-                            if all(r["remaining_due"] <= 0.01 for r in schedule):
-                                record["status"] = "Fully Repaid"
-                            st.toast(f"Recorded payment of ${pay_amount:,.2f}", icon=":material/check_circle:")
-                            st.rerun()
+                        if log_pay and pay_amount > 0 and can_perform_action(active_role, "loan.record_repayment"):
+                            ok, message = record_repayment(record, active_role, pay_date, float(pay_amount), pay_method, pay_notes)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                st.toast(message, icon=":material/check_circle:")
+                                st.rerun()
             else:
                 p_right = st.container()
 
@@ -368,32 +331,3 @@ with tab_payments:
                         )
                     else:
                         st.caption("No payments recorded yet.")
-
-# Borrower Inquiry / Follow-up Logger (Customer service officer & Loan officer)
-if can_record_inquiry or can_follow_up:
-    with st.container(border=True):
-        section_title = (
-            "Customer inquiry log" if (can_record_inquiry and not can_manage) else "Borrower follow-up & inquiry log"
-        )
-        st.subheader(section_title, icon=":material/support_agent:")
-        with st.form(f"loan_inquiry_form_{record['application_id']}", clear_on_submit=True):
-            note_kind = st.selectbox(
-                "Entry type",
-                options=["Customer inquiry", "Repayment follow-up", "Schedule / balance request", "Document follow-up"],
-            )
-            note_text = st.text_area(
-                "Notes",
-                placeholder="Record borrower inquiry or follow-up summary...",
-                height=80,
-            )
-            save_note = st.form_submit_button("Record entry", type="primary")
-        if save_note and note_text.strip():
-            record["activity_log"].append(
-                {
-                    "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
-                    "actor": active_role,
-                    "event": f"{note_kind}: {note_text.strip()}",
-                }
-            )
-            st.toast(f"{note_kind} recorded.", icon=":material/check_circle:")
-            st.rerun()

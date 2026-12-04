@@ -4,15 +4,15 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from data.loan_applications_demo import create_loan_application_demo_data
-from modules.credit_assessment import (
+from legacy.data.loan_applications_demo import create_loan_application_demo_data
+from legacy.modules.credit_assessment import (
     _application_search_filter,
     _financial_data,
     eligible_applications,
 )
 
 
-APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
+APP_PATH = Path(__file__).resolve().parents[1] / "legacy" / "reference_app.py"
 
 
 class CreditAssessmentQueueTests(unittest.TestCase):

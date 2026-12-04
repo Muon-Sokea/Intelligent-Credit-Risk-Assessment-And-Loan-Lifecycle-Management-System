@@ -1,13 +1,37 @@
+# Python cache and compiled files
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+
+# Virtual environments
 .venv/
 venv/
-.env
-db.sqlite3
-.streamlit/secrets.toml
-.DS_Store
+env/
+
+# Test / tooling caches
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .ipynb_checkpoints/
-data/processed/*.csv
+
+# Local secrets and environment files
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+**/.streamlit/secrets.toml
+
+# Local databases
+*.sqlite3
+*.db
+
+# Local/private datasets and trained model binaries
+# Remove these patterns if you intentionally version approved, redistributable data.
 data/raw/*.csv
+data/processed/*.csv
 models/*.joblib
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.vscode/

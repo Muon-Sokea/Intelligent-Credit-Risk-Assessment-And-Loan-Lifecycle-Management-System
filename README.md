@@ -1,150 +1,119 @@
-<div align="center">
+# FinGuard AI
 
-# 🛡️ FinGuard AI
+**Intelligent Credit Risk Assessment and Loan Lifecycle Management System**
 
-### Intelligent Credit Risk Assessment & Loan Lifecycle Management System
+FinGuard AI is a Streamlit-based academic project designed to help banking staff manage loan applications, review credit risk, analyze borrower affordability, and monitor loan repayments.
 
-*A decision-support prototype for modern banking teams*
+The system brings together loan management, financial calculations, risk monitoring, banking analytics, and machine learning.
 
-![Python](https://img.shields.io/badge/Python-3.10+-1E3A8A?style=for-the-badge&logo=python&logoColor=white)
-![Streamlit](https://img.shields.io/badge/Streamlit-Frontend-0B1F4B?style=for-the-badge&logo=streamlit&logoColor=white)
-![ML](https://img.shields.io/badge/ML-Default%20Risk%20Scoring-2563EB?style=for-the-badge)
-![Status](https://img.shields.io/badge/Status-Prototype-F59E0B?style=for-the-badge)
-![Theme](https://img.shields.io/badge/Theme-Light%20%26%20Dark-0EA5E9?style=for-the-badge)
+## Main Features
 
-[✨ Features](#-seven-core-modules) •
-[🔐 Roles](#-role-permission-summary) •
-[🗂️ Structure](#️-project-structure) •
-[🚀 Getting Started](#-getting-started) •
-[⚠️ Limits](#️-current-prototype-limits)
+- **Dashboard** – View important loan and banking information.
+- **Loan Applications** – Manage borrower details, Customer Service Document Collection Vault (`DOC-XXXX`), read-only document picture viewer (`assets/jpg/`), Loan Officer missing-document requests, PII masking, and official loan applications.
+- **Credit Assessment** – Review borrower information and available credit-risk results.
+- **Debt Analysis** – Calculate debt and repayment affordability.
+- **Loan Management** – View loan records, repayment schedules, and outstanding balances.
+- **Risk Monitoring** – Monitor overdue loans and risk indicators.
+- **Banking Analytics** – Explore loan and portfolio information.
+- **Staff Administration** – Manage staff accounts, roles, and account status.
+- **Settings** – Manage personal preferences and view system information.
 
-</div>
+## User Roles
 
----
+FinGuard AI supports six roles:
 
-> [!IMPORTANT]
-> Model outputs and risk indicators **support human review**, they are **not automated lending decisions**. The staff-role selector and permission matrix provide a prototype workflow preview rather than production authentication.
+1. **System Administrator** – Manages staff accounts, permissions, and system settings.
+2. **Loan Officer** – Registers and manages loan applications.
+3. **Credit Analyst** – Reviews borrower information and performs credit assessments.
+4. **Loan Manager** – Reviews applications and manages authorized loan decisions.
+5. **Risk Management Officer** – Monitors credit and portfolio risks.
+6. **Customer Service Officer** – Supports customer inquiries and permitted customer information tasks.
 
----
+Each role has access to features according to its permissions.
 
-## 🖥️ Frontend Overview (`frontend/`)
+## Technologies Used
 
-The FinGuard AI web application is built with **Streamlit** (`st.navigation` / `st.Page`) using a custom dual-mode (🌞 light & 🌙 dark) **navy-blue banking theme** defined in [`frontend/.streamlit/config.toml`](frontend/.streamlit/config.toml).
+The project uses:
 
-### 🧩 Seven Core Modules
+- **Python** – Main programming language.
+- **Streamlit** – User interface and web application.
+- **pandas and NumPy** – Data processing and numerical operations.
+- **scikit-learn** – Machine learning.
+- **SQLite** – Staff and administration data storage.
+- **Plotly, Matplotlib, and Seaborn** – Data visualization.
+- **pytest** – Automated testing.
 
-| Section | Module | File | Key Capabilities |
-| :--- | :--- | :--- | :--- |
-| 📊 **Overview** | **Dashboard** | `frontend/app_pages/dashboard.py` | Role-focused portfolio snapshot, lending KPIs, risk distribution, and priority alerts |
-| 📝 **Origination & Assessment** | **Loan Applications** | `frontend/app_pages/loan_applications.py` | Document collection queue (CS intake → LO read-only review & missing-doc requests), official application creation, filtering, correction requests, and sensitive approvals |
-| 🎯 **Origination & Assessment** | **Credit Assessment** | `frontend/app_pages/credit_assessment.py` | Borrower risk indicators, live ML default-risk scoring (`ml_bridge.py`), financial inclusion signals, analyst recommendations, and final decisions |
-| 🧮 **Origination & Assessment** | **Debt Analysis** | `frontend/app_pages/debt_analysis.py` | Existing obligations tracking, DTI / DSCR repayment capacity calculations, and borrower stress-test scenarios |
-| 🏦 **Lifecycle & Risk** | **Loan Management** | `frontend/app_pages/loan_management.py` | Disbursed loan accounts, amortization schedules, repayment logging, borrower follow-ups, and inquiry recording |
-| 🚨 **Lifecycle & Risk** | **Risk Monitoring** | `frontend/app_pages/risk_monitoring.py` | Days past due (DPD), aging buckets, early-warning signals, and collection follow-ups |
-| 📈 **Lifecycle & Risk** | **Banking Analytics** | `frontend/app_pages/banking_analytics.py` | Portfolio composition, risk & financial inclusion breakdowns, report exports, and macro-economic stress simulations |
+## Machine Learning
 
-### ⭐ Cross-Module Frontend Features
+The repository includes a machine-learning pipeline for loan-status classification.
 
-| | Feature | Description |
-| :-: | :--- | :--- |
-| 🔐 | **Role-Based Views & Permissions**<br>`frontend/utils/state.py` | Supports 5 banking staff roles plus **All roles (full preview)**, controlling sidebar page access, in-page actions via `has_permission(...)`, and direct PII masking (`mask_pii_value`). |
-| 📂 | **Document Collection & Sensitive Vault**<br>`frontend/utils/document_collection.py` | Two-stage maker–checker workflow: **Customer Service Officer** creates/updates standalone borrower Document Packets (`DOC-XXXX`) with KYC & income uploads (`JPG`, `PNG`, `PDF`, `SVG`); **Loan Officer** inspects pictures via a **read-only viewer** (no editing), can **Request Missing Documents** back to CS, or convert a verified packet into an official loan application (`FG-XXXX`). Downstream roles receive only de-identified completeness features (`extract_deidentified_doc_features`). |
-| 📬 | **Role Handoff Inbox**<br>`frontend/utils/handoff.py` | Sidebar modal inbox for reading and sending inter-role case handoffs with one-click navigation directly to the target application. |
-| 🕸️ | **Floating AssistiveTouch Role Network**<br>`frontend/utils/assistive_network.py` | Bottom-right interactive hub available on every page showing the live cross-role workflow network, ML scoring flow, and role permission matrix. |
-| 🤖 | **ML Model Bridge**<br>`frontend/utils/ml_bridge.py` | Connects the Streamlit frontend to trained `models/model.joblib` and `models/metrics.json` artifacts when available, with graceful fallback to rule-based indicators. |
+It includes data preprocessing, feature engineering, model training, and model evaluation. The recorded model comparison includes Gradient Boosting, Random Forest, Logistic Regression, and Decision Tree.
 
----
+The dataset and trained model file are not included in the supplied project archive. They must be provided before retraining or running model inference locally.
 
-## 🔐 Role Permission Summary
-
-| Role | Dashboard | Loan Applications | Credit Assessment | Debt Analysis | Loan Management | Risk Monitoring | Banking Analytics |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| 👤 **Loan officer** | Own workload | Review docs (read-only), request missing docs, create & submit | Submit & view status | Enter initial financials | Follow up loans | View permitted alerts | — |
-| 🔍 **Credit analyst** | Assessment workload | Review (PII masked) & request corrections | Manage assessment & recommend | Enter financials & evaluate | View | View | View credit analytics |
-| 🧑‍💼 **Loan manager** | Overall performance | Approve/reject sensitive changes | Review & final lending decision | View | Manage disbursement & repayments | Manage monitoring | Export reports & macro stress |
-| 🛡️ **Risk management officer** | Risk overview | View risk info (PII masked) | View risk results | View | View | Manage monitoring & alerts | Export reports & macro stress |
-| 🎧 **Customer service officer** | Support workload | Limited view, collect & update borrower docs | — | — | View terms & record inquiries | — | — |
-
----
-
-## 🗂️ Project Structure
+## Project Structure
 
 ```text
-📦 finguard-ai
-├── 🖥️ frontend/
-│   ├── .streamlit/config.toml     Dual-mode banking theme & server config
-│   ├── app.py                     Main Streamlit entry point (st.navigation)
-│   ├── requirements.txt           Frontend runtime dependencies
-│   ├── app_pages/                 7 modular Streamlit pages
-│   └── utils/                     State, RBAC permissions, document collection,
-│                                  handoff inbox, AssistiveTouch network, ML bridge
-├── 🖼️ assets/jpg/                 Mockup KYC & income document images for read-only viewer
-├── 🧠 ml/                         Data cleaning, features, training, evaluation
-├── 🤖 models/                     Trained model artifacts (model.joblib, metrics.json)
-├── 💾 data/                       Raw, processed, and demo datasets
-├── 📐 docs/                       PlantUML diagrams (ER & use case)
-├── 📑 reports/                    Project report templates and figures
-└── ✅ tests/                      Automated tests (pytest / unittest)
+FinGuard_AI/
+├── frontend/       # Streamlit application and pages
+├── ml/             # Machine-learning code
+├── data/           # Dataset and SQLite database locations
+├── models/         # Model information and saved model location
+├── reports/        # Evaluation reports and figures
+├── docs/           # Project documentation and diagrams
+├── tests/          # Automated tests
+├── assets/         # Images and logos
+├── requirements.txt
+└── README.md
 ```
 
----
+## Installation
 
-## 🚀 Getting Started
+1. Clone or download the project.
+2. Open a terminal in the project folder.
+3. Create a virtual environment:
 
-### 1️⃣ Setup
+   ```bash
+   python -m venv .venv
+   ```
+
+4. Activate the environment.
+
+   **Windows PowerShell:**
+
+   ```powershell
+   .\.venv\Scripts\Activate.ps1
+   ```
+
+5. Install the required packages:
+
+   ```bash
+   python -m pip install -r requirements.txt
+   ```
+
+## Run the Application
+
+From the project root, run:
 
 ```bash
-python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# macOS / Linux:
-# source .venv/bin/activate
-
-pip install -r frontend/requirements.txt
+python -m streamlit run frontend/app.py
 ```
 
-> [!TIP]
-> Install the root `requirements.txt` as well if you plan to run the full ML pipeline or the test suite.
+Then open the local URL shown in your terminal, usually:
 
-### 2️⃣ Run the Frontend Locally
-
-```bash
-cd frontend
-python -m streamlit run app.py
+```text
+http://localhost:8501
 ```
 
-Then open **http://localhost:8501** in your browser 🎉
+## Important Notes
 
-### 3️⃣ Deploy on Streamlit Community Cloud ☁️
+- FinGuard AI is an academic prototype, not a production banking system.
+- Loan and repayment operations are demonstrations and are not connected to real banking or payment services.
+- Machine-learning predictions are intended to support staff review, not replace authorized lending decisions.
+- The supplied project uses session state for some banking workflow records. These records are not a shared, permanent banking database.
+- Do not use real customer information or passwords in a public repository.
 
-| Setting | Value |
-| :--- | :--- |
-| **Main file path** | `frontend/app.py` |
-| **Dependencies** | `frontend/requirements.txt` |
+## Project Documentation
 
-### 4️⃣ ML Pipeline & Tests 🧪
+More detailed information is available in the `docs/` folder.
 
-```bash
-python -m ml.data.make_dataset    # Prepare processed dataset
-python -m ml.train                # Train, evaluate, and save model artifacts
-pytest                            # Run automated tests
-```
-
----
-
-## ⚠️ Current Prototype Limits
-
-> [!WARNING]
-> This is a demo prototype, not a production banking system.
-
-- 💽 Application, assessment, document-collection, handoff, and repayment records are stored in **Streamlit session state** (in-memory demo data; does not persist across restarts or users).
-- 🎭 Role switching is a **UI preview mechanism**, not production authentication or backend RBAC enforcement.
-- 🚫 Fraud detection, automated OCR/e-KYC verification, and production banking integrations are out of scope for this prototype.
-
----
-
-<div align="center">
-
-**🛡️ FinGuard AI** · Built to support, not replace, human lending judgment
-
-</div>

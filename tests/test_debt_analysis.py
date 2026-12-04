@@ -4,8 +4,8 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from data.loan_applications_demo import create_loan_application_demo_data
-from modules.debt_analysis import (
+from legacy.data.loan_applications_demo import create_loan_application_demo_data
+from legacy.modules.debt_analysis import (
     BUSINESS_EXPENSE_CATEGORIES,
     BUSINESS_OBLIGATION_EXPENSE_CATEGORIES,
     PERSONAL_EXPENSE_CATEGORIES,
@@ -31,7 +31,7 @@ from modules.debt_analysis import (
 )
 
 
-APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
+APP_PATH = Path(__file__).resolve().parents[1] / "legacy" / "reference_app.py"
 
 
 class DebtAnalysisDataTests(unittest.TestCase):
@@ -225,7 +225,7 @@ class DebtAnalysisDataTests(unittest.TestCase):
         self.assertTrue(report["currency_confirmed"])
 
     def test_business_report_reuses_monthly_cfads_and_separates_obligations(self):
-        from modules.debt_analysis import BUSINESS_OBLIGATION_EXPENSE_CATEGORIES
+        from legacy.modules.debt_analysis import BUSINESS_OBLIGATION_EXPENSE_CATEGORIES
         record = {
             "borrower_type": "Business", "business_name": "Report Trading Ltd", "business_type": "Retail",
             "industry": "Retail", "loan_amount": 50000, "loan_purpose": "Business", "status": "Submitted",

@@ -5,8 +5,8 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from data.loan_applications_demo import create_loan_application_demo_data
-from modules.loan_monitoring import (
+from legacy.data.loan_applications_demo import create_loan_application_demo_data
+from legacy.modules.loan_monitoring import (
     _report_pdf,
     _remaining_obligation,
     aging_bucket,
@@ -18,7 +18,7 @@ from modules.loan_monitoring import (
     schedule_status,
 )
 
-APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
+APP_PATH = Path(__file__).resolve().parents[1] / "legacy" / "reference_app.py"
 
 
 def _monitoring_record(application_id="APP-DISBURSED", account_status="Active"):

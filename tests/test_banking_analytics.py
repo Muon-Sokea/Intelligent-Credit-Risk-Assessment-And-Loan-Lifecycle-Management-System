@@ -4,16 +4,16 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-from data.loan_applications_demo import create_loan_application_demo_data
-from modules.banking_analytics import (
+from legacy.data.loan_applications_demo import create_loan_application_demo_data
+from legacy.modules.banking_analytics import (
     _app_frame,
     _dedupe_applications,
     _period_metrics,
     calculate_par,
 )
-from modules.loan_monitoring import generate_repayment_schedule
+from legacy.modules.loan_monitoring import generate_repayment_schedule
 
-APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
+APP_PATH = Path(__file__).resolve().parents[1] / "legacy" / "reference_app.py"
 
 
 def _account():

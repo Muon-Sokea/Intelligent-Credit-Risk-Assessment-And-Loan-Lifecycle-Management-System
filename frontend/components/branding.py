@@ -1,0 +1,411 @@
+"""Subtle Cambodian banking visual accents for FinGuard AI."""
+
+from __future__ import annotations
+
+import base64
+import html
+from pathlib import Path
+
+import streamlit as st
+
+ASSETS_PNG_DIR = Path(__file__).resolve().parents[2] / "assets" / "png"
+BRAND_LOGO_SVG = Path(__file__).resolve().parents[2] / "assets" / "svg" / "finguard_ai_logo.svg"
+
+
+@st.cache_data(show_spinner=False)
+def _load_png_data_uri(filename: str) -> str:
+    """Load a transparent PNG from assets/png as a base64 data URI."""
+    path = ASSETS_PNG_DIR / filename
+    if not path.exists():
+        return ""
+    encoded = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
+@st.cache_data(show_spinner=False)
+def _load_brand_logo_data_uri() -> str:
+    """Load the shared vector FinGuard AI logo as a self-contained data URI."""
+    if not BRAND_LOGO_SVG.exists():
+        return ""
+    encoded = base64.b64encode(BRAND_LOGO_SVG.read_bytes()).decode("ascii")
+    return f"data:image/svg+xml;base64,{encoded}"
+
+
+def render_auth_branding() -> None:
+    """Render the shared logo lockup used by login, registration, and setup."""
+    logo_uri = _load_brand_logo_data_uri()
+    st.html(
+        f"""
+        <div class="auth-brand-lockup">
+          <img src="{logo_uri}" alt="FinGuard AI logo" />
+          <h1>FinGuard AI</h1>
+          <p>Intelligent Credit Risk &amp; Loan Lifecycle Management</p>
+        </div>
+        """
+    )
+
+
+def render_sidebar_navigation_alignment() -> None:
+    """Align icons, labels, and section headings across sidebar navigation types."""
+    st.html("""
+    <style>
+      [data-testid="stSidebarNav"] [data-testid="stSidebarNavLink"] {
+        display:flex !important;
+        align-items:center;
+        gap:8px;
+        box-sizing:border-box;
+        min-height:40px;
+      }
+      [data-testid="stSidebarNav"] [data-testid="stSidebarNavLink"] > :first-child {
+        width:20px;
+        min-width:20px;
+        flex:0 0 20px;
+        height:20px;
+        display:grid;
+        place-items:center;
+        margin:0;
+      }
+      [data-testid="stSidebarNav"] [data-testid="stSidebarNavLink"] > :first-child svg,
+      [data-testid="stSidebarNav"] [data-testid="stSidebarNavLink"] > :first-child [data-testid="stIconMaterial"] {
+        width:20px !important;
+        height:20px !important;
+      }
+      [data-testid="stSidebarNav"] [data-testid="stSidebarNavLink"] > :nth-child(2) {
+        flex:1 1 auto;
+        width:auto !important;
+        max-width:none !important;
+        min-width:0;
+        text-align:left;
+        white-space:nowrap;
+      }
+      [data-testid="stSidebarNav"] [data-testid="stSidebarNavLink"] > :nth-child(2) * {
+        max-width:none !important;
+        white-space:nowrap !important;
+        word-break:normal !important;
+        overflow-wrap:normal !important;
+      }
+      [data-testid="stSidebarNav"] [data-testid="stSidebarNavSectionHeader"] {
+        padding-left:12px !important;
+      }
+      [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] {
+        display:flex !important;
+        align-items:center;
+        justify-content:flex-start;
+        gap:8px;
+        width:100%;
+        min-height:40px;
+        box-sizing:border-box;
+        padding:0 12px;
+        border:1px solid transparent;
+        border-radius:5px;
+        white-space:nowrap;
+        text-align:left !important;
+      }
+      [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] > :first-child {
+        display:grid;
+        place-items:center;
+        width:20px;
+        min-width:20px;
+        height:20px;
+        flex:0 0 20px;
+      }
+      [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] > :first-child svg,
+      [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] > :first-child [data-testid="stIconMaterial"] {
+        width:20px !important;
+        height:20px !important;
+      }
+      [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] > :nth-child(2) {
+        display:block;
+        flex:1 1 auto;
+        width:auto !important;
+        max-width:none !important;
+        min-width:0;
+        white-space:nowrap !important;
+        word-break:normal !important;
+        overflow-wrap:normal !important;
+        text-align:left;
+      }
+      [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"] > :nth-child(2) * {
+        text-align:left !important;
+      }
+      .st-key-staff-active-page-link [data-testid="stPageLink-NavLink"] {
+        color:#FFFFFF !important;
+        background:rgba(82,137,202,.22) !important;
+        box-shadow:inset 3px 0 #E5B95C;
+      }
+      [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:hover {
+        background:rgba(255,255,255,.07) !important;
+      }
+      .st-key-admin-sidebar-nav [data-testid="stButton"] button {
+        display:flex;
+        align-items:center;
+        justify-content:flex-start;
+        box-sizing:border-box;
+        width:100%;
+        min-height:40px;
+        padding:0 12px !important;
+        gap:8px;
+        border:1px solid transparent !important;
+        border-radius:5px !important;
+        background:transparent !important;
+        color:#E2E8F0 !important;
+        box-shadow:none !important;
+      }
+      .st-key-admin-sidebar-nav [data-testid="stButton"] button > div {
+        display:flex !important;
+        align-items:center;
+        justify-content:flex-start !important;
+        gap:8px;
+        width:100%;
+        min-width:0;
+        text-align:left !important;
+      }
+      .st-key-admin-sidebar-nav [data-testid="stButton"] button [data-testid="stIconMaterial"] {
+        width:20px !important;
+        min-width:20px !important;
+        flex:0 0 20px !important;
+        height:20px !important;
+        display:grid;
+        place-items:center;
+        margin:0 !important;
+      }
+      .st-key-admin-sidebar-nav [data-testid="stButton"] button p {
+        flex:1 1 auto;
+        width:auto !important;
+        max-width:none !important;
+        min-width:0;
+        margin:0;
+        text-align:left;
+        white-space:nowrap !important;
+        word-break:normal !important;
+        overflow-wrap:normal !important;
+      }
+      .st-key-admin-sidebar-nav [data-testid="stButton"] button[kind="secondary"]:hover {
+        color:#FFFFFF !important;
+        background:rgba(255,255,255,.07) !important;
+      }
+      .st-key-admin-sidebar-nav [data-testid="stButton"] button[kind="primary"] {
+        color:#FFFFFF !important;
+        background:rgba(82,137,202,.22) !important;
+        box-shadow:inset 3px 0 #E5B95C !important;
+      }
+      .st-key-admin-sidebar-nav [data-testid="stButton"] button:focus-visible,
+      [data-testid="stSidebar"] [data-testid="stPageLink-NavLink"]:focus-visible {
+        outline:2px solid #E5B95C !important;
+        outline-offset:2px;
+      }
+      .st-key-admin-sidebar-nav [data-testid="stCaptionContainer"] {
+        padding-left:40px;
+      }
+    </style>
+    """)
+
+
+def render_sidebar_brand() -> None:
+    """Render FinGuard AI sidebar brand header with subtle Khmer gold cloud accent."""
+    render_sidebar_navigation_alignment()
+    cloud_uri = _load_png_data_uri("khmer_cloud_gold.png")
+    logo_uri = _load_brand_logo_data_uri()
+    cloud_img = (
+        f'<img src="{cloud_uri}" alt="" '
+        'style="position:absolute;right:8px;top:6px;height:28px;opacity:0.28;pointer-events:none;" />'
+        if cloud_uri
+        else ""
+    )
+    with st.container(key="sidebar-brand"):
+        st.html(
+            f"""
+            <style>
+            /* Keep the brand lockup visible while the sidebar's navigation scrolls. */
+            [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] > div:has(.st-key-sidebar-brand),
+            .st-key-sidebar-brand {{
+                position:sticky !important;
+                top:0 !important;
+                z-index:5 !important;
+                flex:0 0 auto !important;
+                background:#0F2342;
+                padding:8px 0 4px;
+            }}
+            </style>
+            <div style="
+                position:relative;
+                overflow:hidden;
+                padding:12px 14px;
+                border-radius:10px;
+                background:linear-gradient(135deg, rgba(27,58,107,0.75) 0%, rgba(15,35,66,0.92) 100%);
+                border:1px solid rgba(217,169,78,0.38);
+                margin-bottom:4px;
+            ">
+                {cloud_img}
+                <div style="display:flex;align-items:center;gap:9px;position:relative;z-index:1;">
+                    <img src="{logo_uri}" alt="FinGuard AI logo" style="width:34px;height:34px;display:block;" />
+                    <span style="font-size:1.08rem;font-weight:700;letter-spacing:-0.01em;color:#F8FAFC;">
+                        FinGuard AI
+                    </span>
+                </div>
+                <div style="font-size:0.74rem;color:#CBD5E1;margin-top:3px;position:relative;z-index:1;">
+                    Intelligent Credit Risk &amp; Loan Lifecycle Management
+                </div>
+            </div>
+            """
+        )
+
+
+
+def render_sidebar_identity(full_name: str, role: str) -> None:
+    """Render the signed-in user's compact avatar and account role."""
+    name = html.escape(full_name)
+    safe_role = html.escape(role)
+    words = [word for word in full_name.split() if word]
+    initials = (words[0][0] + words[-1][0]).upper() if len(words) > 1 else (words[0][0].upper() if words else "FG")
+    st.html(
+        f"""
+        <div style="display:flex;align-items:center;gap:10px;padding:10px 9px;border-top:1px solid rgba(203,213,225,.18);margin-top:8px;">
+          <div aria-label="{name} initials" style="width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;background:#294D79;color:#fff;font-size:.82rem;font-weight:700;border:1px solid rgba(255,255,255,.25);">{html.escape(initials)}</div>
+          <div style="min-width:0;">
+            <div style="color:#F8FAFC;font-weight:600;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{name}</div>
+            <div style="color:#B8C7DA;font-size:.72rem;">{safe_role}</div>
+          </div>
+        </div>
+        """
+    )
+
+
+def render_sidebar_footer() -> None:
+    """Render a pinned golden lotus heritage footer at the bottom of the sidebar."""
+    lotus_uri = _load_png_data_uri("khmer_lotus_bottom_gold.png")
+    lotus_img = (
+        f'<img src="{lotus_uri}" alt="" '
+        'style="display:block;width:96px;margin:0 auto 4px;opacity:0.36;pointer-events:none;" />'
+        if lotus_uri
+        else ""
+    )
+    st.html(
+        """
+        <style>
+        [data-testid="stSidebarContent"] {
+            display: flex !important;
+            flex-direction: column !important;
+            height: 100vh !important;
+            min-height: 100vh !important;
+        }
+        [data-testid="stSidebarNav"] {
+            flex: 0 1 auto !important;
+        }
+        [data-testid="stSidebarUserContent"] {
+            display: flex !important;
+            flex-direction: column !important;
+            flex: 1 1 auto !important;
+            padding-bottom: 12px !important;
+        }
+        [data-testid="stSidebarUserContent"] > div,
+        [data-testid="stSidebarUserContent"] > div > div,
+        [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] {
+            display: flex !important;
+            flex-direction: column !important;
+            flex: 1 1 auto !important;
+            height: 100% !important;
+        }
+        [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] > div {
+            flex: 0 0 auto;
+        }
+        [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] > div:has(.st-key-sidebar-heritage-footer),
+        .st-key-sidebar-heritage-footer {
+            margin-top: auto !important;
+            position: sticky !important;
+            bottom: 0 !important;
+            z-index: 3;
+            background: var(--background-color, #0F2342);
+            padding: 8px 0 4px;
+        }
+        </style>
+        """
+    )
+    with st.container(key="sidebar-heritage-footer"):
+        st.html(
+            f"""
+            <div style="
+                padding-top:10px;
+                border-top:1px solid rgba(217,169,78,0.26);
+                text-align:center;
+            ">
+                {lotus_img}
+                <div style="font-size:0.68rem;color:#94A3B8;letter-spacing:0.04em;text-transform:uppercase;">
+                    Cambodia Banking Decision Support
+                </div>
+            </div>
+            """
+        )
+
+
+def render_page_banner(title: str, role_short: str, subtitle: str = "") -> None:
+    """Render a compact navy-and-gold executive header banner with Khmer skyline watermark."""
+    skyline_uri = _load_png_data_uri("khmer_skyline_gold.png")
+    frame_uri = _load_png_data_uri("khmer_frame_gold.png")
+    logo_uri = _load_brand_logo_data_uri()
+
+    skyline_img = (
+        f'<img src="{skyline_uri}" alt="" '
+        'style="position:absolute;right:18px;bottom:-4px;height:78px;opacity:0.24;pointer-events:none;" />'
+        if skyline_uri
+        else ""
+    )
+    frame_img = (
+        f'<img src="{frame_uri}" alt="" '
+        'style="position:absolute;left:-6px;top:-6px;height:94px;opacity:0.16;pointer-events:none;" />'
+        if frame_uri
+        else ""
+    )
+
+    safe_title = html.escape(title)
+    safe_role = html.escape(role_short)
+    safe_sub = html.escape(subtitle)
+    sub_html = (
+        f'<div style="font-size:0.8rem;color:#CBD5E1;margin-top:4px;max-width:640px;">{safe_sub}</div>'
+        if safe_sub
+        else ""
+    )
+
+    st.html(
+        f"""
+        <div style="
+            position:relative;
+            overflow:hidden;
+            padding:16px 22px;
+            border-radius:12px;
+            background:linear-gradient(125deg, #0F2342 0%, #1B3A6B 62%, #1E3A5F 100%);
+            border:1px solid rgba(217,169,78,0.42);
+            margin-bottom:8px;
+        ">
+            {frame_img}
+            {skyline_img}
+            <div style="position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:12px;">
+                    <img src="{logo_uri}" alt="FinGuard AI logo" style="width:42px;height:42px;flex:0 0 auto;" />
+                    <div>
+                    <div style="font-size:1.45rem;font-weight:700;color:#FFFFFF;line-height:1.2;letter-spacing:-0.02em;">
+                        {safe_title}
+                    </div>
+                    {sub_html}
+                    </div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <span style="
+                        padding:4px 10px;border-radius:999px;font-size:0.74rem;font-weight:600;
+                        color:#FDE68A;background:rgba(217,169,78,0.16);
+                        border:1px solid rgba(217,169,78,0.45);
+                    ">
+                        Role: {safe_role}
+                    </span>
+                    <span style="
+                        padding:4px 10px;border-radius:999px;font-size:0.74rem;font-weight:500;
+                        color:#E2E8F0;background:rgba(255,255,255,0.08);
+                        border:1px solid rgba(255,255,255,0.18);
+                    ">
+                        Decision Support
+                    </span>
+                </div>
+            </div>
+        </div>
+        """
+    )

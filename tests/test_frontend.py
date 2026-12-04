@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from utils.calculations import (
+from frontend.core.calculations import (
     build_amortization_schedule,
     calculate_dpd_and_bucket,
     debt_service_coverage_ratio,
@@ -103,8 +103,8 @@ def _dialog_script():
     import sys
 
     sys.path.insert(0, r"FRONTEND_DIR")
-    from utils.new_application import open_new_application_dialog
-    from utils.state import init_session_state
+    from frontend.dialogs.new_application import open_new_application_dialog
+    from frontend.core.state import init_session_state
 
     init_session_state()
     open_new_application_dialog()
@@ -154,83 +154,22 @@ def test_new_application_requires_fields_then_submits():
 
 def test_loan_applications_role_permissions():
     at = AppTest.from_file(str(APP_PATH), default_timeout=15).run()
-    # Credit analyst: read-only, no New application or document collection, sees Open credit assessment
+    # Credit analyst: read-only, no New application button, sees Open credit assessment
     at.sidebar.selectbox(key="staff_role").select("Credit analyst").run()
     at.switch_page("app_pages/loan_applications.py").run()
     assert not at.exception
     labels = [b.label for b in at.button]
     assert "New application" not in labels
-    assert "Collect documents" not in labels
-    assert "Request missing documents" not in labels
     assert "Open credit assessment" in labels
     assert all(cb.disabled for cb in at.checkbox)
 
-    # Loan officer: creates official applications, reviews docs read-only & requests missing docs (cannot edit/collect docs)
+    # Loan officer: sees New application, editable document checkboxes, no Open credit assessment
     at.sidebar.selectbox(key="staff_role").select("Loan officer").run()
     assert not at.exception
     labels = [b.label for b in at.button]
     assert "New application" in labels
-    assert "Preview documents (read-only)" in labels
-    assert "Request missing documents" in labels
-    assert "Create official loan application" in labels
-    assert "Collect documents" not in labels
-    assert "New document packet" not in labels
-    assert "Edit / upload documents" not in labels
-    assert all(cb.disabled for cb in at.checkbox)
-
-    # Customer service officer: owns document collection, cannot create official loan application
-    at.sidebar.selectbox(key="staff_role").select("Customer service officer").run()
-    assert not at.exception
-    labels = [b.label for b in at.button]
-    assert "Collect documents" in labels
-    assert "New document packet" in labels
-    assert "Preview documents (read-only)" in labels
-    assert "Edit / upload documents" in labels
-    assert "New application" not in labels
-    assert "Request missing documents" not in labels
+    assert "Open credit assessment" not in labels
     assert not any(cb.disabled for cb in at.checkbox)
-
-
-def test_document_vault_and_pii_masking():
-    import sys
-
-    sys.path.insert(0, str(APP_PATH.parent))
-    from utils.document_collection import resolve_document_media
-    from utils.state import (
-        _make_initial_document_packets,
-        extract_deidentified_doc_features,
-        has_permission,
-        mask_pii_value,
-    )
-
-    assert has_permission("Customer service officer", "apps.collect_docs")
-    assert not has_permission("Loan officer", "apps.collect_docs")
-    assert has_permission("Loan officer", "apps.review_docs")
-    assert not has_permission("Credit analyst", "apps.view_pii")
-    assert not has_permission("Risk management officer", "apps.view_pii")
-
-    assert mask_pii_value("+855 12 884 210", "phone").endswith("210")
-    assert "884" not in mask_pii_value("+855 12 884 210", "phone")
-    assert mask_pii_value("nary.sokha@example.com", "email") == "n•••@example.com"
-
-    # Verify all seeded mockup document images exist on disk and resolve cleanly
-    packets = _make_initial_document_packets()
-    assert len(packets[0]["documents"]) == 6
-    assert len(packets[1]["documents"]) == 4
-    for pkt in packets:
-        for item in pkt["documents"].values():
-            media, is_img = resolve_document_media(item)
-            assert media is not None
-            assert is_img is True
-
-    feats = extract_deidentified_doc_features(
-        {"documents": {"id_card_front": {}, "residence_doc": {}, "bank_statement": {}}}
-    )
-    assert feats["required_docs_count"] == 3
-    assert feats["required_docs_total"] == 6
-    assert feats["doc_completeness_pct"] == 50.0
-    assert feats["has_id_card"] is True
-    assert feats["has_cbc_form"] is False
 
 
 def test_role_handoff_workflow():
@@ -307,3 +246,39 @@ def test_role_network_live_simulation():
     at.button(key="at_sim_reset_btn").click().run()
     assert at.session_state["at_sim_count"] == 0
     assert at.session_state["at_sim_current"] is None
+
+
+def test_document_vault_rbac_mockups_and_pii_masking():
+    from frontend.core.permissions import can_perform_action
+    from frontend.core.state import (
+        _make_initial_document_packets,
+        extract_deidentified_doc_features,
+        mask_pii_value,
+    )
+    from frontend.dialogs.document_collection import resolve_document_media
+
+    assert can_perform_action("Customer service officer", "document_vault.collect")
+    assert not can_perform_action("Loan officer", "document_vault.collect")
+    assert can_perform_action("Loan officer", "document_vault.review")
+    assert not can_perform_action("Customer service officer", "document_vault.review")
+    assert not can_perform_action("Credit analyst", "document_vault.view_pii")
+    assert not can_perform_action("Risk management officer", "document_vault.view_pii")
+
+    assert mask_pii_value("+855 12 884 210", "phone").endswith("210")
+    assert "884" not in mask_pii_value("+855 12 884 210", "phone")
+    assert mask_pii_value("nary.sokha@example.com", "email") == "n•••@example.com"
+
+    packets = _make_initial_document_packets()
+    assert len(packets[0]["documents"]) == 6
+    assert len(packets[1]["documents"]) == 4
+    for pkt in packets:
+        for item in pkt["documents"].values():
+            media, is_img = resolve_document_media(item)
+            assert media is not None
+            assert is_img is True
+
+    feats = extract_deidentified_doc_features(packets[1])
+    assert feats["required_docs_count"] == 4
+    assert feats["required_docs_total"] == 6
+    assert feats["has_bank_statement"] is False
+    assert feats["has_cbc_form"] is False

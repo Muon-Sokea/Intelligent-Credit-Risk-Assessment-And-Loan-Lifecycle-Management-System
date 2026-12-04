@@ -4,7 +4,7 @@ from pathlib import Path
 from streamlit.testing.v1 import AppTest
 
 
-APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
+APP_PATH = Path(__file__).resolve().parents[1] / "legacy" / "reference_app.py"
 NAV_ITEMS = (
     ("Dashboard", "Dashboard"),
     ("Loan Applications", "Application Management"),

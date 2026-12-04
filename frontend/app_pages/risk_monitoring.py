@@ -7,23 +7,20 @@ from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
 
-from utils.state import add_handoff, get_record_by_id, get_records, has_permission, records_to_dataframe
+from frontend.core.state import add_handoff, get_record_by_id, get_records, records_to_dataframe
+from frontend.core.permissions import can_perform_action, require_page_access
+from frontend.core.application_workflow import (
+    record_collection_followup,
+    record_risk_observation,
+    resolve_risk_followup,
+    respond_to_risk_observation,
+)
 
-active_role = st.session_state.get("staff_role", "All roles (full preview)")
-can_manage_monitoring = has_permission(active_role, "risk.manage_monitoring")
+active_role = require_page_access("risk-monitoring")
 
-if can_manage_monitoring:
-    st.caption(
-        "Manage portfolio risk monitoring, track days past due (DPD) and PAR30, and log collection follow-ups."
-    )
-elif active_role == "Loan officer":
-    st.caption(
-        "Read-only view of permitted early-warning risk alerts and borrower follow-up history."
-    )
-else:
-    st.caption(
-        "Read-only view of borrower risk indicators, overdue aging buckets, and early-warning signals."
-    )
+st.caption(
+    "Monitor borrower repayment warnings, days past due (DPD), portfolio at risk (PAR30), and log collection follow-ups."
+)
 
 df = records_to_dataframe()
 active_df = df[df["Status"] == "Disbursed"]
@@ -118,42 +115,32 @@ if not active_df.empty:
         )
         rec = get_record_by_id(sel_id)
         if rec:
-            if can_manage_monitoring:
-                c_left, c_right = st.columns([2, 3], gap="medium")
-                with c_left:
-                    with st.form(f"collection_log_form_{sel_id}"):
-                        channel = st.selectbox("Contact channel", options=["Phone call", "Branch visit", "SMS reminder", "Field visit"])
-                        outcome = st.text_area("Contact outcome & borrower notes", placeholder="Summarize borrower response or restructuring request...")
-                        promise_date = st.date_input("Promise-to-pay date", value=date.today() + timedelta(days=7))
-                        add_log = st.form_submit_button("Log follow-up", type="primary", width="stretch")
+            c_left, c_right = st.columns([2, 3], gap="medium")
+            with c_left:
+                with st.form(f"collection_log_form_{sel_id}"):
+                    channel = st.selectbox("Contact channel", options=["Phone call", "Branch visit", "SMS reminder", "Field visit"])
+                    outcome = st.text_area("Contact outcome & borrower notes", placeholder="Summarize borrower response or restructuring request...")
+                    promise_date = st.date_input("Promise-to-pay date", value=date.today() + timedelta(days=7))
+                    add_log = st.form_submit_button("Log follow-up", type="primary", width="stretch")
 
-                    if add_log and outcome.strip():
-                        rec["collection_logs"].insert(
-                            0,
-                            {
-                                "date": date.today().isoformat(),
-                                "officer": active_role,
-                                "channel": channel,
-                                "outcome": outcome.strip(),
-                                "promise_date": promise_date.isoformat(),
-                            },
-                        )
-                        sender_role = active_role
-                        target_role = "Loan manager" if sender_role != "Loan manager" else "Risk management officer"
-                        add_handoff(
-                            from_role=sender_role if sender_role != "All roles (full preview)" else "Risk management officer",
-                            to_role=target_role,
-                            application_id=rec["application_id"],
-                            subject=f"Collection follow-up logged ({rec['loan_account_id']})",
-                            message=f"{channel}: {outcome.strip()} (Promise date: {promise_date.isoformat()})",
-                            target_page="app_pages/risk_monitoring.py",
-                            target_slug="risk-monitoring",
-                        )
-                        st.toast(f"Collection follow-up logged & {target_role} notified.", icon=":material/check_circle:")
-                        st.rerun()
-            else:
-                st.caption("Read-only view: logging collection follow-ups is restricted to Risk management officer and Loan manager.")
-                c_right = st.container()
+                if add_log and outcome.strip() and can_perform_action(active_role, "risk.record_collection_followup"):
+                    ok, message = record_collection_followup(rec, active_role, channel, outcome, promise_date)
+                    if not ok:
+                        st.error(message)
+                        st.stop()
+                    sender_role = active_role
+                    target_role = "Loan manager" if sender_role != "Loan manager" else "Risk management officer"
+                    add_handoff(
+                        from_role=sender_role,
+                        to_role=target_role,
+                        application_id=rec["application_id"],
+                        subject=f"Collection follow-up logged ({rec['loan_account_id']})",
+                        message=f"{channel}: {outcome.strip()} (Promise date: {promise_date.isoformat()})",
+                        target_page="app_pages/risk_monitoring.py",
+                        target_slug="risk-monitoring",
+                    )
+                    st.toast(f"{message} {target_role} notified.", icon=":material/check_circle:")
+                    st.rerun()
 
             with c_right:
                 logs = rec.get("collection_logs") or []
@@ -165,3 +152,64 @@ if not active_df.empty:
                     )
                 else:
                     st.caption("No follow-up interactions logged for this account yet.")
+
+            if can_perform_action(active_role, "risk.record_observation") or can_perform_action(active_role, "risk.respond_to_observation"):
+                with st.expander("Risk observations", icon=":material/flag:"):
+                    if can_perform_action(active_role, "risk.record_observation"):
+                        with st.form(f"risk_observation_{sel_id}"):
+                            severity = st.selectbox("Risk severity", ["Low", "Moderate", "High", "Critical"], index=1)
+                            observation = st.text_area("Risk observation / escalation", placeholder="Describe the indicator and investigation finding.")
+                            recommended_action = st.text_input("Recommended follow-up", placeholder="Suggested review or operational action")
+                            save_observation = st.form_submit_button("Record observation", type="primary")
+                        if save_observation:
+                            ok, message = record_risk_observation(rec, active_role, observation, severity, recommended_action)
+                            (st.success if ok else st.error)(message)
+                            if ok:
+                                add_handoff(
+                                    from_role=active_role, to_role="Loan manager",
+                                    application_id=rec["application_id"], subject=f"{severity} risk observation for manager review",
+                                    message=f"{observation.strip()}\nRecommended follow-up: {recommended_action.strip() or 'Review and determine next steps.'}",
+                                    target_page="app_pages/risk_monitoring.py", target_slug="risk-monitoring",
+                                )
+                                st.rerun()
+                    observations = rec.get("risk_observations", [])
+                    for item in rec.get("risk_observations", [])[:8]:
+                        st.markdown(f"**{item.get('id', 'Risk item')} · {item.get('severity', 'Unrated')} · {item['status']}**")
+                        st.caption(f"{item['timestamp']} · {item['role']} · {item['observation']}")
+                        if item.get("recommended_action"):
+                            st.caption(f"Recommended follow-up: {item['recommended_action']}")
+                    if can_perform_action(active_role, "risk.respond_to_observation"):
+                        if observations:
+                            ids = [item["id"] for item in observations]
+                            with st.form(f"risk_manager_response_{sel_id}"):
+                                selected_observation = st.selectbox("Observation to review", ids)
+                                response = st.text_area("Management response", placeholder="Record operational decision or next action.")
+                                assigned_to = st.selectbox("Assign follow-up to", ["Risk management officer", "Loan manager"])
+                                save_response = st.form_submit_button("Record response", type="primary")
+                            if save_response:
+                                ok, message = respond_to_risk_observation(rec, active_role, selected_observation, response, assigned_to)
+                                (st.success if ok else st.error)(message)
+                                if ok:
+                                    if assigned_to == "Risk management officer":
+                                        add_handoff(
+                                            from_role=active_role, to_role=assigned_to,
+                                            application_id=rec["application_id"], subject=f"Risk follow-up: {selected_observation}",
+                                            message=response.strip(), target_page="app_pages/risk_monitoring.py",
+                                            target_slug="risk-monitoring",
+                                        )
+                                    st.rerun()
+                        else:
+                            st.caption("No Risk Officer observations are recorded for this account yet.")
+                    responses = rec.get("risk_observation_responses", [])
+                    for response_item in responses[-8:]:
+                        st.caption(f"Manager response {response_item['id']} · {response_item['status']} · assigned to {response_item['assigned_to']}: {response_item['response']}")
+                    open_responses = [item for item in responses if item.get("status") == "Assigned" and (active_role == "Loan manager" or item.get("assigned_to") == active_role)]
+                    if open_responses and can_perform_action(active_role, "risk.resolve_followup"):
+                        with st.form(f"resolve_risk_followup_{sel_id}"):
+                            followup_id = st.selectbox("Follow-up to close", [item["id"] for item in open_responses])
+                            closing_note = st.text_area("Follow-up outcome", placeholder="Record the review performed and result.")
+                            close_followup = st.form_submit_button("Mark follow-up complete")
+                        if close_followup:
+                            ok, message = resolve_risk_followup(rec, active_role, followup_id, closing_note)
+                            (st.success if ok else st.error)(message)
+                            if ok: st.rerun()

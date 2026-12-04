@@ -1,23 +1,13 @@
 @startuml
 hide circle
-skinparam shadowing false
 skinparam linetype ortho
 left to right direction
-skinparam nodesep 20
-skinparam ranksep 65
 
-title FinGuard AI — Entity-Relationship (ER) Diagram
-
-' ============================================================
-' 1. RBAC & ROLE PERMISSIONS
-' ============================================================
 entity "ROLE" as role {
     *role_id : INT <<PK>>
     --
     role_name : VARCHAR
-    short_name : VARCHAR
     description : VARCHAR
-    dashboard_focus : VARCHAR
 }
 
 entity "MODULE" as module {
@@ -32,19 +22,6 @@ entity "ROLE_MODULE_ACCESS" as rma {
     *module_id : INT <<PK, FK>>
 }
 
-entity "PERMISSION" as perm {
-    *permission_id : INT <<PK>>
-    --
-    permission_code : VARCHAR <<UQ>>
-    module_id : INT <<FK>>
-    description : VARCHAR
-}
-
-entity "ROLE_PERMISSION" as rp {
-    *role_id : INT <<PK, FK>>
-    *permission_id : INT <<PK, FK>>
-}
-
 entity "STAFF" as staff {
     *staff_id : INT <<PK>>
     --
@@ -52,9 +29,6 @@ entity "STAFF" as staff {
     role_id : INT <<FK>>
 }
 
-' ============================================================
-' 2. BORROWER & LOAN ORIGINATION
-' ============================================================
 entity "BORROWER" as borrower {
     *borrower_id : INT <<PK>>
     --
@@ -73,7 +47,6 @@ entity "LOAN_APPLICATION" as app {
     --
     borrower_id : INT <<FK>>
     created_by : INT <<FK>>
-    decided_by : INT <<FK>>
     application_date : DATE
     loan_amount : DECIMAL
     loan_purpose : VARCHAR
@@ -96,47 +69,23 @@ entity "FINANCIAL_PROFILE" as fin {
     monthly_debt_payment : DECIMAL
 }
 
-entity "DOCUMENT_CHECK" as doc {
-    *document_id : INT <<PK>>
-    --
-    application_id : VARCHAR <<FK>>
-    verified_by : INT <<FK>>
-    document_type : VARCHAR
-    is_verified : BOOLEAN
-}
-
-' ============================================================
-' 3. CREDIT ASSESSMENT & ML SCORING
-' ============================================================
 entity "RISK_ASSESSMENT" as risk {
     *assessment_id : INT <<PK>>
     --
     application_id : VARCHAR <<FK, UQ>>
     assessed_by : INT <<FK>>
-    scoring_source : VARCHAR
-    model_name : VARCHAR
     pd_pct : DECIMAL
     risk_tier : VARCHAR
     projected_dti : DECIMAL
-    dscr : DECIMAL
-    estimated_installment : DECIMAL
     net_surplus : DECIMAL
 }
 
-' ============================================================
-' 4. ROLE HUB HANDOFFS & AUDIT LOGS
-' ============================================================
-entity "HANDOFF_MESSAGE" as handoff {
-    *handoff_id : VARCHAR <<PK>>
+entity "DOCUMENT_CHECK" as doc {
+    *document_id : INT <<PK>>
     --
     application_id : VARCHAR <<FK>>
-    from_role_id : INT <<FK>>
-    to_role_id : INT <<FK>>
-    subject : VARCHAR
-    message : TEXT
-    target_slug : VARCHAR
-    is_read : BOOLEAN
-    created_at : DATETIME
+    document_type : VARCHAR
+    is_verified : BOOLEAN
 }
 
 entity "ACTIVITY_LOG" as act {
@@ -145,18 +94,13 @@ entity "ACTIVITY_LOG" as act {
     application_id : VARCHAR <<FK>>
     staff_id : INT <<FK>>
     event : VARCHAR
-    note : TEXT
     logged_at : DATETIME
 }
 
-' ============================================================
-' 5. LOAN SERVICING, REPAYMENT & RISK MONITORING
-' ============================================================
 entity "LOAN_ACCOUNT" as acct {
     *loan_account_id : VARCHAR <<PK>>
     --
     application_id : VARCHAR <<FK, UQ>>
-    disbursed_by : INT <<FK>>
     disbursed_date : DATE
     status : VARCHAR
 }
@@ -167,29 +111,25 @@ entity "REPAYMENT_INSTALLMENT" as inst {
     loan_account_id : VARCHAR <<FK>>
     installment_no : INT
     due_date : DATE
-    opening_balance : DECIMAL
     scheduled_principal : DECIMAL
     scheduled_interest : DECIMAL
     total_due : DECIMAL
     amount_paid : DECIMAL
-    remaining_due : DECIMAL
-    closing_balance : DECIMAL
     status : VARCHAR
 }
 
 entity "PAYMENT" as pay {
-    *payment_id : VARCHAR <<PK>>
+    *payment_id : INT <<PK>>
     --
     loan_account_id : VARCHAR <<FK>>
     recorded_by : INT <<FK>>
     payment_date : DATE
     amount : DECIMAL
     method : VARCHAR
-    notes : TEXT
 }
 
 entity "PAYMENT_ALLOCATION" as alloc {
-    *payment_id : VARCHAR <<PK, FK>>
+    *payment_id : INT <<PK, FK>>
     *installment_id : INT <<PK, FK>>
     --
     amount_applied : DECIMAL
@@ -206,37 +146,28 @@ entity "COLLECTION_LOG" as coll {
     promise_date : DATE
 }
 
-' ---- RBAC & Role Permissions ----
-role      ||--o{ staff    : "assigned to"
-role      ||--o{ rma      : "grants"
-module    ||--o{ rma      : "accessed via"
-module    ||--o{ perm     : "defines"
-role      ||--o{ rp       : "holds"
-perm      ||--o{ rp       : "granted via"
-
-' ---- Origination & Assessment ----
+' ---- 1 to many ----
+role      ||--o{ staff    : "is assigned to"
 borrower  ||--o{ app      : "submits"
-staff     ||--o{ app      : "creates / decides"
-app       ||--|| fin      : "has financial profile"
-app       ||--|| risk     : "evaluated by"
-staff     ||--o{ risk     : "reviews"
+staff     ||--o{ app      : "creates"
 app       ||--o{ doc      : "requires"
-staff     ||--o{ doc      : "collects / verifies"
-
-' ---- Role Hub Handoffs & Activity Audit ----
-app       ||--o{ handoff  : "triggers"
-role      ||--o{ handoff  : "sends / receives"
 app       ||--o{ act      : "records"
-staff     ||--o{ act      : "logs"
-
-' ---- Loan Servicing & Risk Monitoring ----
-app       ||--o| acct     : "disbursed as"
-staff     ||--o{ acct     : "disburses"
-acct      ||--o{ inst     : "scheduled into"
+staff     ||--o{ act      : "performs"
+acct      ||--o{ inst     : "is repaid through"
 acct      ||--o{ pay      : "receives"
 staff     ||--o{ pay      : "records"
-pay       ||--o{ alloc    : "allocated via"
-inst      ||--o{ alloc    : "settled via"
-acct      ||--o{ coll     : "monitored via"
-staff     ||--o{ coll     : "logs follow-up"
+acct      ||--o{ coll     : "is followed up by"
+staff     ||--o{ coll     : "logs"
+staff     ||--o{ risk     : "reviews"
+
+' ---- 1 to 1 ----
+app       ||--|| fin      : "is described by"
+app       ||--|| risk     : "is evaluated by"
+app       ||--o| acct     : "is disbursed as"
+
+' ---- many to many (via junction tables) ----
+role      ||--o{ rma      : "grants"
+module    ||--o{ rma      : "is accessed through"
+pay       ||--o{ alloc    : "is applied via"
+inst      ||--o{ alloc    : "is settled via"
 @enduml

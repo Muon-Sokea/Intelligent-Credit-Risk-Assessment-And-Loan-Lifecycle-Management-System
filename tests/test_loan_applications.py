@@ -8,8 +8,8 @@ from pathlib import Path
 from openpyxl import load_workbook
 from streamlit.testing.v1 import AppTest
 
-from data.loan_applications_demo import create_loan_application_demo_data
-from modules.loan_application import (
+from legacy.data.loan_applications_demo import create_loan_application_demo_data
+from legacy.modules.loan_application import (
     build_application_export,
     filter_applications,
     generate_application_id,
@@ -19,7 +19,7 @@ from modules.loan_application import (
 )
 
 
-APP_PATH = Path(__file__).resolve().parents[1] / "app.py"
+APP_PATH = Path(__file__).resolve().parents[1] / "legacy" / "reference_app.py"
 
 
 class LoanApplicationLogicTests(unittest.TestCase):

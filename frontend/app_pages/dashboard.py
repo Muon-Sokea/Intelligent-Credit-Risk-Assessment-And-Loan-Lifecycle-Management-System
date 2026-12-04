@@ -7,19 +7,82 @@ from datetime import date, timedelta
 import pandas as pd
 import streamlit as st
 
-from utils.state import STAFF_ROLES, records_to_dataframe
+from frontend.core.state import get_records, records_to_dataframe
+from frontend.core.permissions import require_page_access
 
-active_role = st.session_state.get("staff_role", "All roles (full preview)")
-role_focus = STAFF_ROLES.get(active_role, {}).get(
-    "dashboard_focus",
-    "Portfolio overview based on illustrative in-session banking records.",
-)
+active_role = require_page_access("dashboard")
+
 st.caption(
-    f"**{active_role} view:** {role_focus} "
+    "Portfolio overview based on illustrative in-session banking records. "
     "Model indicators support human review and are not automated lending decisions."
 )
 
 df = records_to_dataframe()
+records = get_records()
+role_name = active_role
+
+if role_name == "Loan officer":
+    queue = df[df["Status"].isin(["Pending", "Under Review"])]
+    assessment_queue = df[df["Status"] == "Under Assessment"]
+    missing_documents = sum(1 for r in records if any(not verified for verified in r.get("docs_verified", {}).values()))
+    st.subheader("Application intake & preparation")
+    st.caption("Your work queue focuses on new applications, document completeness, and handoff for credit assessment.")
+    with st.grid(4, gap="medium"):
+        st.metric("Applications in intake", len(queue), border=True, height="stretch")
+        st.metric("Awaiting assessment", len(assessment_queue), border=True, height="stretch")
+        st.metric("Applications with missing documents", missing_documents, border=True, height="stretch")
+        st.metric("Applications handled", len(df), border=True, height="stretch")
+    st.page_link("app_pages/loan_applications.py", label="Open Loan Applications", icon=":material/description:")
+    st.dataframe(queue[["Application ID", "Applicant", "Purpose", "Status"]].head(8), hide_index=True)
+    st.stop()
+
+if role_name == "Customer service officer":
+    awaiting_customer = sum(1 for r in records for req in r.get("information_requests", []) if req.get("status") == "Awaiting Applicant")
+    missing_documents = sum(1 for r in records if any(not verified for verified in r.get("docs_verified", {}).values()))
+    service_apps = df[df["Status"].isin(["Pending", "Under Review", "Approved", "Disbursed"])]
+    followup_apps = df[df["Status"].isin(["Pending", "Under Review"])]
+    communication_count = sum(len(r.get("customer_communications", [])) for r in records)
+    st.subheader("Customer service & follow-up")
+    st.caption("Review permitted application status, collect requested documents, and support repayment inquiries.")
+    with st.grid(4, gap="medium"):
+        st.metric("Applications needing customer follow-up", len(followup_apps), border=True, height="stretch")
+        st.metric("Applications with missing documents", missing_documents, border=True, height="stretch")
+        st.metric("Applications awaiting customer response", awaiting_customer, border=True, height="stretch")
+        st.metric("Recorded communications", communication_count, border=True, height="stretch")
+    st.page_link("app_pages/loan_applications.py", label="Open Loan Applications", icon=":material/description:")
+    st.page_link("app_pages/loan_management.py", label="View Loan & Repayment Status", icon=":material/payments:")
+    st.dataframe(service_apps[["Application ID", "Applicant", "Purpose", "Status"]].head(8), hide_index=True)
+    st.stop()
+
+if role_name == "Credit analyst":
+    assessment_queue = df[df["Status"].isin(["Pending", "Under Review", "Under Assessment"])]
+    st.subheader("Credit assessment workload")
+    st.caption("Review submitted applications, complete affordability and risk analysis, then hand recommendations to a Loan Manager.")
+    with st.grid(4, gap="medium"):
+        st.metric("Awaiting assessment", len(assessment_queue), border=True, height="stretch")
+        st.metric("High-risk in queue", int((assessment_queue["Risk Tier"] == "High Risk").sum()), border=True, height="stretch")
+        st.metric("Completed / decided", int(df["Status"].isin(["Approved", "Rejected", "Disbursed", "Fully Repaid"]).sum()), border=True, height="stretch")
+        st.metric("Needs manager decision", int((df["Status"] == "Pending Approval").sum()), border=True, height="stretch")
+
+if role_name == "Loan manager":
+    pending_reviews = sum(1 for r in records for review in r.get("pending_change_reviews", []) if review.get("status") == "Pending")
+    st.subheader("Loan operations & decisions")
+    st.caption("Review analyst recommendations and sensitive changes, make final decisions, and oversee active loan servicing.")
+    with st.grid(4, gap="medium"):
+        st.metric("Applications awaiting decision", int((df["Status"] == "Pending Approval").sum()), border=True, height="stretch")
+        st.metric("Sensitive changes to review", pending_reviews, border=True, height="stretch")
+        st.metric("Loans awaiting disbursement", int((df["Status"] == "Approved").sum()), border=True, height="stretch")
+        st.metric("Overdue active loans", int(((df["Status"] == "Disbursed") & (df["DPD"] > 0)).sum()), border=True, height="stretch")
+
+if role_name == "Risk management officer":
+    active_risk = df[(df["Status"] == "Disbursed")]
+    st.subheader("Portfolio risk monitoring")
+    st.caption("Monitor portfolio exposure, overdue indicators, and risk trends. Escalate material issues to a Loan Manager.")
+    with st.grid(4, gap="medium"):
+        st.metric("Active loans monitored", len(active_risk), border=True, height="stretch")
+        st.metric("Overdue accounts", int((active_risk["DPD"] > 0).sum()), border=True, height="stretch")
+        st.metric("High-risk active loans", int((active_risk["Risk Tier"] == "High Risk").sum()), border=True, height="stretch")
+        st.metric("Portfolio exposure", f"${active_risk['Outstanding'].sum():,.0f}", border=True, height="stretch")
 
 # Period filter bar
 top_left, top_right = st.columns([3, 2], vertical_alignment="center")
