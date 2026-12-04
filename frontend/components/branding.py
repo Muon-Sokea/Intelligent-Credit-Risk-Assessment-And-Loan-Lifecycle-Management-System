@@ -322,7 +322,7 @@ def render_sidebar_identity(full_name: str, role: str) -> None:
 
 
 def render_sidebar_footer() -> None:
-    """Render a pinned golden lotus heritage footer matched to the active sidebar theme."""
+    """Render a pinned golden lotus heritage footer that automatically inherits the active sidebar theme color."""
     lotus_uri = _load_png_data_uri("khmer_lotus_bottom_gold.png")
     lotus_img = (
         f'<img src="{lotus_uri}" alt="" '
@@ -330,49 +330,50 @@ def render_sidebar_footer() -> None:
         if lotus_uri
         else ""
     )
-    theme_obj = getattr(getattr(st, "context", None), "theme", None)
-    sidebar_bg = "#070E1A" if getattr(theme_obj, "type", None) == "dark" else "#0F2342"
     st.html(
-        f"""
+        """
         <style>
-        [data-testid="stSidebarContent"] {{
+        [data-testid="stSidebarContent"] {
             display: flex !important;
             flex-direction: column !important;
             height: 100vh !important;
             min-height: 100vh !important;
-        }}
-        [data-testid="stSidebarNav"] {{
+            background-color: inherit !important;
+        }
+        [data-testid="stSidebarNav"] {
             flex: 0 1 auto !important;
-        }}
-        [data-testid="stSidebarUserContent"] {{
+        }
+        [data-testid="stSidebarUserContent"] {
             display: flex !important;
             flex-direction: column !important;
             flex: 1 1 auto !important;
             padding-bottom: 12px !important;
-        }}
+            background-color: inherit !important;
+        }
         [data-testid="stSidebarUserContent"] > div,
         [data-testid="stSidebarUserContent"] > div > div,
-        [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] {{
+        [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] {
             display: flex !important;
             flex-direction: column !important;
             flex: 1 1 auto !important;
             height: 100% !important;
-        }}
-        [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] > div {{
+            background-color: inherit !important;
+        }
+        [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] > div {
             flex: 0 0 auto;
-        }}
+        }
         [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] > div:has(.st-key-sidebar-heritage-footer),
-        .st-key-sidebar-heritage-footer {{
+        .st-key-sidebar-heritage-footer {
             margin-top: auto !important;
             position: sticky !important;
             bottom: 0 !important;
             z-index: 4;
-            background: {sidebar_bg} !important;
+            background-color: inherit !important;
             padding: 8px 0 6px;
-        }}
-        [data-testid="stSidebar"] [data-testid="stButton"]:has(button[data-testid="stBaseButton-secondary"]) {{
+        }
+        [data-testid="stSidebar"] [data-testid="stButton"]:has(button[data-testid="stBaseButton-secondary"]) {
             margin-bottom: 8px;
-        }}
+        }
         </style>
         """
     )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import pandas as pd
 import streamlit as st
@@ -123,6 +123,37 @@ if can_manage:
                         if not ok:
                             st.error(message)
                             continue
+                        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+                        rec["rejection_notice"] = {
+                            "notice_id": f"REJ-{rec['application_id']}",
+                            "application_id": rec["application_id"],
+                            "applicant_name": rec["applicant_name"],
+                            "loan_amount": float(rec["loan_amount"]),
+                            "loan_purpose": rec["loan_purpose"],
+                            "loan_term_months": int(rec["loan_term_months"]),
+                            "risk_tier": rec.get("risk_tier", "High Risk"),
+                            "risk_pd_pct": float(rec.get("risk_pd_pct", 0.0)),
+                            "projected_dti": float(rec.get("projected_dti", 0.0)),
+                            "analyst_recommendation": rec.get("recommendation", "—"),
+                            "manager_reason": dec_note.strip() or "Application declined following risk review.",
+                            "decided_by": active_role,
+                            "decided_at": now_str,
+                            "sent_to_customer_service": True,
+                        }
+                        add_handoff(
+                            from_role="Loan manager",
+                            to_role="Customer service officer",
+                            application_id=rec["application_id"],
+                            subject="Rejection risk notice for customer",
+                            message=(
+                                f"{rec['applicant_name']} (${rec['loan_amount']:,.0f}, {rec['risk_tier']}, "
+                                f"PD {rec['risk_pd_pct']:.1f}%, DTI {rec['projected_dti']:.1f}%) was rejected. "
+                                f"Reason: {rec['rejection_notice']['manager_reason']} "
+                                "(Risk summary notice ready to explain to customer — no KYC/ID files attached.)"
+                            ),
+                            target_page="app_pages/loan_management.py",
+                            target_slug="loan-management",
+                        )
                         add_handoff(
                             from_role="Loan manager",
                             to_role="Loan officer",
@@ -135,7 +166,7 @@ if can_manage:
                             target_page="app_pages/loan_applications.py",
                             target_slug="loan-applications",
                         )
-                        st.toast(f"Rejected {rec['application_id']}.", icon=":material/cancel:")
+                        st.toast(f"Rejected {rec['application_id']} and sent risk notice to Customer Service.", icon=":material/cancel:")
                         st.rerun()
 
 if serviced_df.empty:
@@ -252,8 +283,69 @@ with tab_terms:
 with tab_schedule:
     if tab_schedule.open:
         schedule = record.get("repayment_schedule") or []
-        if not schedule:
-            st.info("Disburse the loan first to generate its amortization schedule.", icon=":material/info:")
+        if not schedule and record["status"] == "Approved" and can_disburse:
+            with st.container(border=True):
+                st.subheader("Create repayment schedule", icon=":material/calendar_add_on:")
+                st.caption(
+                    "Build the fixed-rate amortization schedule for this approved application based on your reviewed terms."
+                )
+                with st.form(f"create_sched_form_{record['application_id']}"):
+                    s1, s2, s3, s4 = st.columns(4)
+                    sched_principal = s1.number_input(
+                        "Approved amount ($)",
+                        min_value=100.0,
+                        value=float(record["loan_amount"]),
+                        step=500.0,
+                    )
+                    sched_rate = s2.number_input(
+                        "Annual rate (%)",
+                        min_value=0.0,
+                        max_value=36.0,
+                        value=float(record["interest_rate"]),
+                        step=0.25,
+                    )
+                    sched_term = s3.number_input(
+                        "Term (months)",
+                        min_value=6,
+                        max_value=240,
+                        value=int(record["loan_term_months"]),
+                        step=6,
+                    )
+                    sched_first_due = s4.date_input(
+                        "First due date",
+                        value=date.today() + timedelta(days=30),
+                    )
+                    build_btn = st.form_submit_button(
+                        "Create repayment schedule",
+                        type="primary",
+                        icon=":material/calendar_month:",
+                        width="stretch",
+                    )
+                if build_btn and can_perform_action(active_role, "loan.disburse"):
+                    new_schedule = build_amortization_schedule(
+                        principal=float(sched_principal),
+                        annual_rate_pct=float(sched_rate),
+                        months=int(sched_term),
+                        first_due_date=sched_first_due,
+                    )
+                    record["loan_amount"] = float(sched_principal)
+                    record["interest_rate"] = float(sched_rate)
+                    record["loan_term_months"] = int(sched_term)
+                    record["repayment_schedule"] = new_schedule
+                    record.setdefault("activity_log", []).append(
+                        {
+                            "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                            "actor": active_role,
+                            "event": f"Created {len(new_schedule)}-installment repayment schedule (${sched_principal:,.0f} @ {sched_rate:.2f}%)",
+                        }
+                    )
+                    st.toast(
+                        f"Repayment schedule created ({len(new_schedule)} installments).",
+                        icon=":material/check_circle:",
+                    )
+                    st.rerun()
+        elif not schedule:
+            st.info("No repayment schedule has been created yet. Loan Manager can create it once approved.", icon=":material/info:")
         else:
             sched_df = pd.DataFrame(schedule)
             with st.container(border=True):
@@ -262,7 +354,7 @@ with tab_schedule:
                 h2.download_button(
                     "Download CSV",
                     data=sched_df.to_csv(index=False).encode("utf-8"),
-                    file_name=f"{record['loan_account_id']}_schedule.csv",
+                    file_name=f"{record.get('loan_account_id') or record['application_id']}_schedule.csv",
                     mime="text/csv",
                     icon=":material/download:",
                     width="stretch",
@@ -331,3 +423,70 @@ with tab_payments:
                         )
                     else:
                         st.caption("No payments recorded yet.")
+
+# --- Rejection Risk Notices (Loan Manager -> Customer Service for Customer Explanation) ---
+rejected_records = [r for r in get_records() if r.get("status") == "Rejected"]
+if rejected_records and (can_manage or active_role == "Customer service officer"):
+    with st.container(border=True):
+        st.subheader(
+            f"Rejection risk notices for customer communication ({len(rejected_records)})",
+            icon=":material/assignment_late:",
+        )
+        st.caption(
+            "Risk & decision summaries sent by the Loan Manager for Customer Service to explain to the customer "
+            "(risk tier, DTI, PD%, and decision rationale only — no raw ID/passport/KYC files attached)."
+        )
+        for rej in rejected_records:
+            notice = rej.get("rejection_notice") or {
+                "notice_id": f"REJ-{rej['application_id']}",
+                "application_id": rej["application_id"],
+                "applicant_name": rej["applicant_name"],
+                "loan_amount": float(rej["loan_amount"]),
+                "loan_purpose": rej["loan_purpose"],
+                "loan_term_months": int(rej["loan_term_months"]),
+                "risk_tier": rej.get("risk_tier", "High Risk"),
+                "risk_pd_pct": float(rej.get("risk_pd_pct", 0.0)),
+                "projected_dti": float(rej.get("projected_dti", 0.0)),
+                "analyst_recommendation": rej.get("recommendation", "—"),
+                "manager_reason": rej.get("analyst_notes") or "Declined due to elevated credit risk / repayment burden.",
+                "decided_by": "Loan manager",
+                "decided_at": str(rej.get("application_date", "")),
+            }
+            with st.container(border=True):
+                r_l, r_r = st.columns([3.5, 1.5], vertical_alignment="center")
+                r_l.markdown(
+                    f"**{notice['notice_id']} · {notice['applicant_name']}** "
+                    f"(${notice['loan_amount']:,.0f} · {notice['loan_purpose']} · {notice['loan_term_months']} mo)"
+                )
+                risk_color = "red" if notice["risk_tier"] == "High Risk" else "orange" if notice["risk_tier"] == "Medium Risk" else "green"
+                with r_r:
+                    with st.container(horizontal=True, horizontal_alignment="right"):
+                        st.badge(notice["risk_tier"], color=risk_color)
+                        st.badge("Rejected", color="red")
+
+                st.caption(
+                    f"Risk Tier: **{notice['risk_tier']}** · Indicative PD: **{notice['risk_pd_pct']:.1f}%** · "
+                    f"Projected DTI: **{notice['projected_dti']:.1f}%** · Decided by: {notice['decided_by']}"
+                )
+                st.write(f"**Decision reason:** {notice['manager_reason']}")
+
+                notice_text = (
+                    f"FinGuard AI — Loan Application Decision & Risk Summary\n"
+                    f"Notice ID: {notice['notice_id']}\n"
+                    f"Application ID: {notice['application_id']}\n"
+                    f"Applicant: {notice['applicant_name']}\n"
+                    f"Requested Loan: ${notice['loan_amount']:,.0f} ({notice['loan_purpose']}, {notice['loan_term_months']} months)\n"
+                    f"Decision: REJECTED\n"
+                    f"Risk Classification: {notice['risk_tier']} (Indicative PD: {notice['risk_pd_pct']:.1f}%, Projected DTI: {notice['projected_dti']:.1f}%)\n"
+                    f"Decision Rationale: {notice['manager_reason']}\n"
+                    f"Decided By: {notice['decided_by']} ({notice['decided_at']})\n"
+                    f"Note: Risk summary only for customer communication. No identity or KYC documents are included.\n"
+                )
+                st.download_button(
+                    "Download customer risk notice (TXT)",
+                    data=notice_text.encode("utf-8"),
+                    file_name=f"{notice['notice_id']}_risk_summary.txt",
+                    mime="text/plain",
+                    icon=":material/download:",
+                    key=f"dl_rej_{rej['application_id']}",
+                )
