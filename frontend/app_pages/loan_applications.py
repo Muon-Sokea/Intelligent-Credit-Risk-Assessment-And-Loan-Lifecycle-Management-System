@@ -4,18 +4,27 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 
+import pandas as pd
 import streamlit as st
 
-from utils.document_collection import open_document_collection_dialog
+from utils.document_collection import (
+    open_document_collection_dialog,
+    open_document_viewer_dialog,
+    open_missing_docs_request_dialog,
+)
 from utils.new_application import open_new_application_dialog
 from utils.state import (
     APPLICATION_STATUSES,
     LOAN_PURPOSES,
     STAFF_ROLES,
     add_handoff,
+    extract_deidentified_doc_features,
+    get_document_packet_by_id,
+    get_document_packets,
     get_record_by_id,
     get_records,
     has_permission,
+    mask_pii_value,
     records_to_dataframe,
 )
 
@@ -23,6 +32,8 @@ df = records_to_dataframe()
 active_role = st.session_state.get("staff_role", "All roles (full preview)")
 can_intake = has_permission(active_role, "apps.create_edit_submit")
 can_collect_docs = has_permission(active_role, "apps.collect_docs")
+can_review_docs = has_permission(active_role, "apps.review_docs")
+can_view_pii = has_permission(active_role, "apps.view_pii")
 can_request_corr = has_permission(active_role, "apps.request_corrections")
 can_approve_sensitive = has_permission(active_role, "apps.approve_sensitive")
 is_limited_view = has_permission(active_role, "apps.limited_view")
@@ -30,16 +41,21 @@ allowed_pages = set(STAFF_ROLES.get(active_role, {}).get("pages", []))
 
 if is_limited_view:
     st.caption(
-        "Limited customer-service view: inspect application status and collect/verify borrower documents."
+        "Customer service intake view: collect borrower documents in the Sensitive Document Vault, "
+        "respond to Loan Officer missing-document requests, and check application status."
+    )
+elif can_intake and not can_collect_docs:
+    st.caption(
+        "Review Customer Service document packets (read-only), request missing documents when needed, "
+        "and create/submit official customer loan applications."
     )
 elif can_intake:
     st.caption(
-        "Create, edit, and submit customer loan applications. "
-        "Select any row to verify documents or advance an application to credit assessment."
+        "Full preview: manage Customer Service document packets and create/submit official loan applications."
     )
 elif can_request_corr:
     st.caption(
-        "Review submitted loan applications, verify borrower details, and request corrections when needed."
+        "Review submitted loan applications, inspect de-identified document completeness, and request corrections when needed."
     )
 elif can_approve_sensitive:
     st.caption(
@@ -47,7 +63,7 @@ elif can_approve_sensitive:
     )
 else:
     st.caption(
-        "Read-only risk view of customer loan applications and exposure indicators."
+        "Read-only risk view of customer loan applications and exposure indicators (direct PII masked)."
     )
 
 # Summary metrics
@@ -89,17 +105,17 @@ with st.container(border=True):
         key="apps_purpose_filter",
     )
     if f_col4 is not None:
-        if can_intake:
-            if f_col4.button("New application", type="primary", icon=":material/add:", width="stretch"):
-                open_new_application_dialog()
-        elif can_collect_docs:
+        if can_collect_docs and not can_intake:
             if f_col4.button(
                 "Collect documents",
                 type="primary",
                 icon=":material/upload_file:",
                 width="stretch",
             ):
-                open_document_collection_dialog(st.session_state.get("selected_app_id"))
+                open_document_collection_dialog(None)
+        elif can_intake:
+            if f_col4.button("New application", type="primary", icon=":material/add:", width="stretch"):
+                open_new_application_dialog()
 
 filtered = df.copy()
 if search_query.strip():
@@ -169,18 +185,163 @@ selected_rows = selection.selection.rows if selection and selection.selection el
 if selected_rows and not filtered.empty:
     st.session_state.selected_app_id = filtered.iloc[selected_rows[0]]["Application ID"]
 
+# --- Stage 1 & 2: Customer Service Document Collection Queue (Sensitive Vault) ---
+if can_collect_docs or can_review_docs:
+    packets = get_document_packets()
+    with st.container(border=True):
+        pk_head_l, pk_head_r = st.columns([3.5, 1.5], vertical_alignment="center")
+        with pk_head_l:
+            st.subheader(
+                f"Document collection queue ({len(packets)})",
+                icon=":material/folder_shared:",
+            )
+            st.caption(
+                "Stage 1 (Customer Service collects documents in Sensitive Vault) → "
+                "Stage 2 (Loan Officer reviews read-only, requests missing docs, or creates official application)."
+            )
+        with pk_head_r:
+            if can_collect_docs:
+                if st.button(
+                    "New document packet",
+                    type="primary" if is_limited_view else "secondary",
+                    icon=":material/add_to_photos:",
+                    width="stretch",
+                    key="btn_new_doc_packet",
+                ):
+                    open_document_collection_dialog(None)
+
+        if packets:
+            pkt_rows = []
+            for p in packets:
+                feats = extract_deidentified_doc_features(p)
+                pkt_rows.append(
+                    {
+                        "Packet ID": p["packet_id"],
+                        "Customer": p["applicant_name"],
+                        "Type": p["borrower_type"],
+                        "Province": p["province"],
+                        "Required Docs": f"{feats['required_docs_count']}/{feats['required_docs_total']} ({feats['doc_completeness_pct']:.0f}%)",
+                        "Status": p["status"],
+                        "Linked App": p.get("linked_application_id") or "Not created yet",
+                    }
+                )
+            pkt_df = pd.DataFrame(pkt_rows)
+            pkt_sel = st.dataframe(
+                pkt_df,
+                hide_index=True,
+                on_select="rerun",
+                selection_mode="single-row",
+                key="doc_packets_table",
+                alt="Customer Service document collection packets",
+            )
+            sel_pkt_rows = pkt_sel.selection.rows if pkt_sel and pkt_sel.selection else []
+            if sel_pkt_rows:
+                st.session_state.selected_packet_id = pkt_df.iloc[sel_pkt_rows[0]]["Packet ID"]
+
+            active_pkt = get_document_packet_by_id(st.session_state.get("selected_packet_id")) or packets[0]
+            feats = extract_deidentified_doc_features(active_pkt)
+
+            with st.container(border=True):
+                p_top_l, p_top_r = st.columns([3.5, 1.5], vertical_alignment="center")
+                p_top_l.markdown(
+                    f"**{active_pkt['packet_id']} — {active_pkt['applicant_name']}** "
+                    f"({active_pkt['borrower_type']} · {active_pkt['province']})"
+                )
+                pkt_status = active_pkt["status"]
+                status_color = (
+                    "green"
+                    if pkt_status in {"Verified / Ready", "Converted to Application"}
+                    else "orange"
+                    if pkt_status == "Missing Documents"
+                    else "blue"
+                )
+                with p_top_r:
+                    with st.container(horizontal=True, horizontal_alignment="right"):
+                        st.badge(pkt_status, color=status_color)
+                        st.badge(
+                            f"{feats['required_docs_count']}/{feats['required_docs_total']} req docs",
+                            color="violet",
+                        )
+
+                if pkt_status == "Missing Documents":
+                    missing_list = ", ".join(active_pkt.get("missing_items") or []) or "Unspecified"
+                    st.warning(
+                        f"**Missing document request from Loan Officer:** {missing_list}"
+                        + (f" — *{active_pkt['missing_note']}*" if active_pkt.get("missing_note") else ""),
+                        icon=":material/warning:",
+                    )
+
+                p_col_l, p_col_r = st.columns([3, 2], gap="medium")
+                with p_col_l:
+                    st.markdown("**Collected files in Sensitive Vault** *(read-only preview for Loan Officer)*")
+                    docs_map = active_pkt.get("documents") or {}
+                    if docs_map:
+                        for item in docs_map.values():
+                            st.caption(
+                                f"• **{item['label']}**: `{item['file_name']}` ({item['size_label']}) — "
+                                f"uploaded by {item['uploaded_by']} at {item['uploaded_at']}"
+                            )
+                    else:
+                        st.caption("No files uploaded yet.")
+
+                    contact_parts = [f"Personal: {active_pkt.get('phone', 'Not provided')}"]
+                    if active_pkt.get("relative_phone"):
+                        contact_parts.append(f"Relative: {active_pkt['relative_phone']}")
+                    if active_pkt.get("email"):
+                        contact_parts.append(f"Email: {active_pkt['email']}")
+                    if active_pkt.get("facebook_url"):
+                        contact_parts.append(f"Facebook: {active_pkt['facebook_url']}")
+                    st.caption(" · ".join(contact_parts))
+
+                with p_col_r:
+                    st.markdown("**Packet workflow actions**")
+                    with st.container(horizontal=True):
+                        if st.button(
+                            "Preview documents (read-only)",
+                            icon=":material/visibility:",
+                            key=f"view_pkt_{active_pkt['packet_id']}",
+                        ):
+                            open_document_viewer_dialog(active_pkt["packet_id"])
+                        if can_collect_docs:
+                            if st.button(
+                                "Edit / upload documents",
+                                type="primary",
+                                icon=":material/upload_file:",
+                                key=f"cs_edit_pkt_{active_pkt['packet_id']}",
+                            ):
+                                open_document_collection_dialog(active_pkt["packet_id"])
+                        if can_review_docs and pkt_status != "Converted to Application":
+                            if st.button(
+                                "Request missing documents",
+                                icon=":material/assignment_return:",
+                                key=f"lo_req_missing_{active_pkt['packet_id']}",
+                            ):
+                                open_missing_docs_request_dialog(active_pkt["packet_id"])
+                        if can_intake and pkt_status in {"Submitted to Loan Officer", "Verified / Ready"}:
+                            if st.button(
+                                "Create official loan application",
+                                type="primary",
+                                icon=":material/post_add:",
+                                key=f"lo_convert_pkt_{active_pkt['packet_id']}",
+                            ):
+                                open_new_application_dialog(source_packet_id=active_pkt["packet_id"])
+                        if active_pkt.get("linked_application_id"):
+                            st.caption(f"Linked application: `{active_pkt['linked_application_id']}`")
+
 # Selected application detail panel
 record = get_record_by_id(st.session_state.selected_app_id)
 if record:
     with st.container(border=True):
         d_head_l, d_head_r = st.columns([4, 2], vertical_alignment="center")
+        display_phone = record["phone"] if can_view_pii else mask_pii_value(record.get("phone"), "phone")
         with d_head_l:
             st.subheader(
                 f"{record['application_id']} — {record['applicant_name']}",
                 icon=":material/person:",
             )
             st.caption(
-                f"{record['borrower_type']} · {record['occupation']} · {record['province']} · {record['phone']}"
+                f"{record['borrower_type']} · {record['occupation']} · {record['province']} · {display_phone}"
+                + (f" · Vault: {record['doc_packet_id']}" if record.get("doc_packet_id") else "")
             )
         with d_head_r:
             with st.container(horizontal=True, horizontal_alignment="right"):
@@ -218,35 +379,41 @@ if record:
                 if can_collect_docs:
                     docs[doc_name] = new_val
 
-            collected = record.get("collected_documents") or {}
-            if collected:
-                st.markdown("**Uploaded documents**")
-                for item in collected.values():
-                    st.caption(
-                        f"• **{item['label']}**: `{item['file_name']}` ({item['size_label']}) — "
-                        f"by {item['uploaded_by']} at {item['uploaded_at']}"
-                    )
-            if record.get("relative_phone") or record.get("facebook_url"):
-                contact_parts = [f"Personal: {record['phone']}"]
-                if record.get("relative_phone"):
-                    contact_parts.append(f"Relative: {record['relative_phone']}")
-                if record.get("email") and record.get("email") != "Not provided":
-                    contact_parts.append(f"Email: {record['email']}")
-                if record.get("facebook_url"):
-                    contact_parts.append(f"Facebook: {record['facebook_url']}")
-                st.caption(" · ".join(contact_parts))
+            linked_pkt = get_document_packet_by_id(record.get("doc_packet_id"))
+            if linked_pkt:
+                feats = extract_deidentified_doc_features(linked_pkt)
+                st.caption(
+                    f"De-identified vault summary (`{linked_pkt['packet_id']}`): "
+                    f"**{feats['required_docs_count']}/{feats['required_docs_total']}** required docs "
+                    f"({feats['doc_completeness_pct']:.0f}% complete)"
+                )
+                if can_view_pii:
+                    for item in (linked_pkt.get("documents") or {}).values():
+                        st.caption(
+                            f"• **{item['label']}**: `{item['file_name']}` ({item['size_label']}) — "
+                            f"by {item['uploaded_by']}"
+                        )
+                else:
+                    st.caption("Raw borrower files & direct contact PII are masked for this role.")
 
         with action_col:
             st.markdown("**Workflow actions**")
             with st.container(horizontal=True):
-                if can_collect_docs:
+                if can_view_pii and linked_pkt:
                     if st.button(
-                        "Document collected form",
+                        "Preview documents (read-only)",
+                        icon=":material/visibility:",
+                        key=f"view_app_docs_{record['application_id']}",
+                    ):
+                        open_document_viewer_dialog(linked_pkt["packet_id"])
+                if can_collect_docs and linked_pkt:
+                    if st.button(
+                        "Update linked document packet",
                         type="primary" if not can_intake else "secondary",
                         icon=":material/upload_file:",
                         key=f"collect_docs_btn_{record['application_id']}",
                     ):
-                        open_document_collection_dialog(record["application_id"])
+                        open_document_collection_dialog(linked_pkt["packet_id"])
                 if can_intake and record["status"] in {"Pending", "Under Review"}:
                     if st.button(
                         "Send to assessment",

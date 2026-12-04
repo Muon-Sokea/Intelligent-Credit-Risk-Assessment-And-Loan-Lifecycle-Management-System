@@ -8,7 +8,14 @@ from datetime import date, datetime, timezone
 import streamlit as st
 
 from utils.calculations import illustrative_risk_assessment
-from utils.state import LOAN_PURPOSES, get_records, next_application_id
+from utils.document_collection import DOCUMENT_FIELDS
+from utils.state import (
+    LOAN_PURPOSES,
+    extract_deidentified_doc_features,
+    get_document_packet_by_id,
+    get_records,
+    next_application_id,
+)
 
 _P = "na_"  # session-state key prefix for this form
 _PHONE_RE = re.compile(r"^\+?[0-9][0-9 \-]{6,17}[0-9]$")
@@ -81,8 +88,23 @@ def _submit() -> None:
 
     new_id = next_application_id()
     name = _val("name").strip()
+    source_packet_id = st.session_state.get(_P + "source_packet_id")
+    source_packet = get_document_packet_by_id(source_packet_id) if source_packet_id else None
+
+    docs_verified = {"ID / KYC": False, "Income Proof": False, "Bank Statements": False, "Collateral": False}
+    doc_features = None
+    if source_packet is not None:
+        pkt_docs = source_packet.get("documents") or {}
+        for field_key, _, _, checklist_key in DOCUMENT_FIELDS:
+            if checklist_key and field_key in pkt_docs:
+                docs_verified[checklist_key] = True
+        doc_features = extract_deidentified_doc_features(source_packet)
+
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     record = {
         "application_id": new_id,
+        "doc_packet_id": source_packet["packet_id"] if source_packet else None,
+        "doc_features": doc_features,
         "applicant_name": name,
         "borrower_type": _val("type"),
         "phone": (_val("phone") or "").strip() or "Not provided",
@@ -103,7 +125,7 @@ def _submit() -> None:
         "status": "Pending",
         "thin_file": bool(_val("thin")),
         "alt_data_verified": bool(_val("alt")),
-        "docs_verified": {"ID / KYC": False, "Income Proof": False, "Bank Statements": False, "Collateral": False},
+        "docs_verified": docs_verified,
         "analyst_notes": "",
         "recommendation": "Pending initial review",
         "loan_account_id": None,
@@ -113,9 +135,13 @@ def _submit() -> None:
         "collection_logs": [],
         "activity_log": [
             {
-                "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                "timestamp": now_str,
                 "actor": st.session_state.get("staff_role", "Loan officer"),
-                "event": f"Application {new_id} submitted (borrower-declared data, unverified)",
+                "event": (
+                    f"Official application {new_id} created from CS document packet {source_packet['packet_id']}"
+                    if source_packet
+                    else f"Application {new_id} submitted (borrower-declared data, unverified)"
+                ),
             }
         ],
     }
@@ -125,20 +151,55 @@ def _submit() -> None:
         estimated_installment=a["estimated_installment"],
     )
     get_records().insert(0, record)
+
+    if source_packet is not None:
+        source_packet["status"] = "Converted to Application"
+        source_packet["linked_application_id"] = new_id
+        source_packet["updated_at"] = now_str
+        source_packet["activity_log"].append(
+            {
+                "timestamp": now_str,
+                "actor": st.session_state.get("staff_role", "Loan officer"),
+                "event": f"Converted to official loan application {new_id}",
+            }
+        )
+
     st.session_state.selected_app_id = new_id
     st.session_state[_P + "created"] = new_id
-    for k in FIELD_KEYS:  # reset form for next time
+    for k in FIELD_KEYS + ["source_packet_id", "prefilled_from"]:  # reset form for next time
         st.session_state.pop(_P + k, None)
 
 
 @st.dialog("New loan application", width="large")
-def open_new_application_dialog() -> None:
+def open_new_application_dialog(source_packet_id: str | None = None) -> None:
     """Plain widgets (not st.form) so pressing Enter never submits the application."""
     created = st.session_state.pop(_P + "created", None)
     if created:
         st.session_state.pop(_P + "errors", None)
         st.toast(f"Created application {created}", icon=":material/check_circle:")
         st.rerun()
+
+    # Pre-fill borrower identity/contact fields when launched from a CS Document Packet
+    if source_packet_id != st.session_state.get(_P + "prefilled_from"):
+        st.session_state[_P + "prefilled_from"] = source_packet_id
+        st.session_state[_P + "source_packet_id"] = source_packet_id
+        pkt = get_document_packet_by_id(source_packet_id) if source_packet_id else None
+        if pkt is not None:
+            st.session_state[_P + "name"] = pkt.get("applicant_name", "")
+            st.session_state[_P + "type"] = pkt.get("borrower_type", "Personal")
+            st.session_state[_P + "province"] = pkt.get("province", "")
+            st.session_state[_P + "phone"] = pkt.get("phone", "")
+            st.session_state[_P + "email"] = pkt.get("email", "")
+
+    active_pkt = get_document_packet_by_id(st.session_state.get(_P + "source_packet_id"))
+    if active_pkt is not None:
+        feats = extract_deidentified_doc_features(active_pkt)
+        st.info(
+            f"Linked to Customer Service document packet **{active_pkt['packet_id']}** "
+            f"({feats['required_docs_count']}/{feats['required_docs_total']} required docs verified in vault). "
+            "Basic borrower details have been pre-filled.",
+            icon=":material/folder_shared:",
+        )
 
     st.caption(":red[*] Required. Other fields are optional. Press Enter freely: nothing is submitted until you click Submit.")
     if st.session_state.get(_P + "errors"):

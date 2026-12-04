@@ -47,7 +47,8 @@ _BASE_LINKS = [
     ("Loan manager", "Loan officer", "Final Decision", 0.22),
     ("Loan manager", "Risk management officer", "Disbursed", 0.14),
     ("Risk management officer", "Loan manager", "Risk Alert", 0.20),
-    ("Customer service officer", "Loan officer", "Docs Collected", 0.16),
+    ("Customer service officer", "Loan officer", "Docs Packet", 0.16),
+    ("Loan officer", "Customer service officer", "Missing Docs Request", 0.22),
     ("Customer service officer", "Loan manager", "Inquiry / Escalation", 0.18),
     ("Loan manager", "Customer service officer", "Loan Terms", 0.18),
 ]
@@ -71,11 +72,11 @@ _PERMISSION_MATRIX_ROWS = [
     },
     {
         "Feature": "Loan Applications",
-        "Loan officer": "Create, edit, submit",
-        "Credit analyst": "View, review, request corrections",
+        "Loan officer": "Review docs (read-only), request missing docs, create & submit",
+        "Credit analyst": "View (PII masked), review, request corrections",
         "Loan manager": "Review, approve/reject sensitive changes",
-        "Risk management officer": "View risk information",
-        "Customer service officer": "Limited view, collect documents",
+        "Risk management officer": "View risk info (PII masked)",
+        "Customer service officer": "Limited view, collect & update borrower documents",
     },
     {
         "Feature": "Credit Assessment",
