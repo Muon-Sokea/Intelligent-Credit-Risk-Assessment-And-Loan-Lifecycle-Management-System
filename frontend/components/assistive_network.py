@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 import time
 
+import pandas as pd
 import streamlit as st
 
 from frontend.core.calculations import calculate_dpd_and_bucket, illustrative_risk_assessment
@@ -39,15 +40,119 @@ _ROLE_POSITIONS = {
 
 _BASE_LINKS = [
     ("Loan officer", "Credit analyst", "Intake → Assessment", 0.14),
-    ("Credit analyst", "Loan officer", "Doc Request", 0.20),
+    ("Credit analyst", "Loan officer", "Corrections / Docs", 0.20),
     ("Credit analyst", "ML Scoring Engine", "Live PD%", 0.18),
     ("ML Scoring Engine", "Credit analyst", "Risk Score", 0.18),
     ("Credit analyst", "Loan manager", "Recommendation", 0.14),
-    ("Loan manager", "Loan officer", "Decision", 0.22),
+    ("Loan manager", "Loan officer", "Final Decision", 0.22),
     ("Loan manager", "Risk management officer", "Disbursed", 0.14),
     ("Risk management officer", "Loan manager", "DPD Alert", 0.20),
+    ("Customer service officer", "Loan officer", "Docs Packet", 0.16),
+    ("Loan officer", "Customer service officer", "Missing Docs Request", 0.22),
     ("Customer service officer", "Loan manager", "Escalation", 0.18),
     ("Loan manager", "Customer service officer", "Loan Terms", 0.18),
+]
+
+_PERMISSION_MATRIX_ROWS = [
+    {
+        "Feature": "Dashboard",
+        "Loan officer": "View own workload",
+        "Credit analyst": "View assessment workload",
+        "Loan manager": "View overall performance",
+        "Risk management officer": "View risk overview",
+        "Customer service officer": "View support workload",
+    },
+    {
+        "Feature": "Loan Applications",
+        "Loan officer": "Review docs (read-only), request missing docs, create & submit",
+        "Credit analyst": "View (PII masked), review, request corrections",
+        "Loan manager": "Review, approve/reject sensitive changes",
+        "Risk management officer": "View risk info (PII masked)",
+        "Customer service officer": "Limited view, collect & update borrower documents",
+    },
+    {
+        "Feature": "Credit Assessment",
+        "Loan officer": "No access",
+        "Credit analyst": "Manage assessment, analyze, recommend",
+        "Loan manager": "Review, final lending decision",
+        "Risk management officer": "View risk results",
+        "Customer service officer": "No access",
+    },
+    {
+        "Feature": "Debt Analysis",
+        "Loan officer": "Enter initial financial data",
+        "Credit analyst": "Analyze, calculate, evaluate",
+        "Loan manager": "Review results",
+        "Risk management officer": "View risk indicators",
+        "Customer service officer": "No access",
+    },
+    {
+        "Feature": "Loan Management",
+        "Loan officer": "No access",
+        "Credit analyst": "No access",
+        "Loan manager": "Manage loans, disbursement & repayment",
+        "Risk management officer": "Monitor loan performance",
+        "Customer service officer": "View customer loan info, record inquiries",
+    },
+    {
+        "Feature": "Risk Monitoring",
+        "Loan officer": "No access",
+        "Credit analyst": "No access",
+        "Loan manager": "Review risk alerts",
+        "Risk management officer": "Manage monitoring & risk analysis",
+        "Customer service officer": "No access",
+    },
+    {
+        "Feature": "Banking Analytics",
+        "Loan officer": "No access",
+        "Credit analyst": "View credit analytics",
+        "Loan manager": "View & export management reports",
+        "Risk management officer": "View & analyze risk analytics",
+        "Customer service officer": "No access",
+    },
+]
+
+_GLOSSARY_ITEMS = [
+    # --- Abbreviations ---
+    {"Term": "PD / PD%", "Category": "Abbreviation", "Full Form": "Probability of Default", "Explanation": "Estimated percentage chance that a borrower may fail to repay a loan on time."},
+    {"Term": "DTI", "Category": "Abbreviation", "Full Form": "Debt-to-Income Ratio", "Explanation": "Total monthly debt payments (existing + new loan) divided by monthly income."},
+    {"Term": "DSCR", "Category": "Abbreviation", "Full Form": "Debt Service Coverage Ratio", "Explanation": "Net cash flow available (income minus expenses) divided by total monthly debt service."},
+    {"Term": "DPD", "Category": "Abbreviation", "Full Form": "Days Past Due", "Explanation": "Number of calendar days a scheduled loan installment is overdue past its due date."},
+    {"Term": "PAR30", "Category": "Abbreviation", "Full Form": "Portfolio at Risk (30+ Days)", "Explanation": "Share of total active loan balance belonging to accounts with 30 or more days past due."},
+    {"Term": "CBC", "Category": "Abbreviation", "Full Form": "Credit Bureau Cambodia", "Explanation": "National credit reporting agency providing borrower credit history and consent forms."},
+    {"Term": "KYC", "Category": "Abbreviation", "Full Form": "Know Your Customer", "Explanation": "Identity and residence verification checks (ID/Passport, Family Record Book / Carnet de Résidence)."},
+    {"Term": "PII", "Category": "Abbreviation", "Full Form": "Personally Identifiable Information", "Explanation": "Sensitive borrower contact and identity records (ID scans, face photo, phone, social links) stored in the Document Vault and masked from analytical roles."},
+    {"Term": "MFI", "Category": "Abbreviation", "Full Form": "Microfinance Institution", "Explanation": "Financial institution providing small-to-medium loans, commonly tracked for existing debt."},
+    {"Term": "ROC-AUC", "Category": "Abbreviation", "Full Form": "Receiver Operating Characteristic — Area Under Curve", "Explanation": "ML classification metric (0.5–1.0) measuring how well the model separates default vs. non-default borrowers."},
+    {"Term": "RBAC", "Category": "Abbreviation", "Full Form": "Role-Based Access Control", "Explanation": "Security model restricting pages and actions based on the authenticated staff role."},
+    {"Term": "ML", "Category": "Abbreviation", "Full Form": "Machine Learning", "Explanation": "Data-driven predictive model trained on historical loan data to support credit risk scoring."},
+    {"Term": "CSV", "Category": "Abbreviation", "Full Form": "Comma-Separated Values", "Explanation": "Standard tabular file format used to export schedules, reports, and stress-test outputs."},
+    # --- Technical & Banking Terms ---
+    {"Term": "Document Vault", "Category": "Technical Term", "Full Form": "Sensitive Document Collection Store", "Explanation": "Restricted intake store where Customer Service uploads KYC & income files and Loan Officers review them read-only before creating official applications."},
+    {"Term": "Thin Credit File", "Category": "Technical Term", "Full Form": "Limited Bureau History", "Explanation": "Borrower with little or no traditional bank loan history; reviewed using alternative evidence rather than auto-declined."},
+    {"Term": "Alternative Data", "Category": "Technical Term", "Full Form": "Non-Traditional Financial Evidence", "Explanation": "Utility bills, rent receipts, payroll deposits, or mobile-money records used to evaluate thin-file borrowers."},
+    {"Term": "Amortization Schedule", "Category": "Technical Term", "Full Form": "Installment Repayment Table", "Explanation": "Month-by-month repayment plan breaking each installment into principal, interest, and closing balance."},
+    {"Term": "Aging Bucket", "Category": "Technical Term", "Full Form": "Delinquency Grouping", "Explanation": "Classification of active loans by overdue severity: Current, 1–30 DPD, 31–60 DPD, 61–90 DPD, and 90+ DPD."},
+    {"Term": "Stress Testing", "Category": "Technical Term", "Full Form": "Shock / Scenario Simulation", "Explanation": "Simulating income drops, interest-rate hikes, or expense increases to test borrower and portfolio resilience."},
+    {"Term": "Over-Indebtedness", "Category": "Technical Term", "Full Form": "Excessive Debt Burden", "Explanation": "Condition where a borrower's total debt payments exceed sustainable income capacity (high DTI / negative surplus)."},
+    {"Term": "Disbursement", "Category": "Technical Term", "Full Form": "Loan Fund Release", "Explanation": "Activating an approved loan, issuing a loan account ID, and generating its repayment schedule."},
+    {"Term": "Carnet de Résidence", "Category": "Technical Term", "Full Form": "Residence Book", "Explanation": "Official Cambodian household residence document accepted alongside Family Record Book for KYC."},
+    {"Term": "Maker-Checker-Approver", "Category": "Technical Term", "Full Form": "Segregation of Duties", "Explanation": "Banking control flow: CS collects docs → Loan Officer reviews & creates app → Credit Analyst recommends → Loan Manager makes final decision."},
+    {"Term": "Handoff", "Category": "Technical Term", "Full Form": "Inter-Role Task Transfer", "Explanation": "Structured notification passing a borrower case and context from one banking role to the next."},
+    {"Term": "Decision-Support Aid", "Category": "Technical Term", "Full Form": "Human-in-the-Loop Risk Indicator", "Explanation": "AI/rule risk score designed to inform human credit officers rather than automate final approval or rejection."},
+    # --- Application, Document & Loan Statuses ---
+    {"Term": "Submitted to Loan Officer", "Category": "Status", "Full Form": "Document Packet Ready for Review", "Explanation": "Customer Service collected borrower documents and delivered the packet to the Loan Officer for read-only verification."},
+    {"Term": "Missing Documents", "Category": "Status", "Full Form": "Returned to Customer Service", "Explanation": "Loan Officer flagged missing or unclear documents and returned the packet to Customer Service to re-upload."},
+    {"Term": "Converted to Application", "Category": "Status", "Full Form": "Linked to Official Application", "Explanation": "Verified document packet was converted by the Loan Officer into an official loan application (FG-XXXX)."},
+    {"Term": "Pending", "Category": "Status", "Full Form": "Initial Intake", "Explanation": "New official application created by Loan Officer; awaiting submission to Credit Assessment."},
+    {"Term": "Under Review", "Category": "Status", "Full Form": "Correction / Document Follow-up", "Explanation": "Application returned for missing details or corrections before credit assessment."},
+    {"Term": "Under Assessment", "Category": "Status", "Full Form": "Credit Risk Evaluation", "Explanation": "Submitted to Credit Analyst for ML default risk scoring (PD%), DTI/DSCR check, and recommendation."},
+    {"Term": "Pending Approval", "Category": "Status", "Full Form": "Awaiting Final Decision", "Explanation": "Credit Analyst submitted a recommendation; awaiting Loan Manager's final Approve or Reject decision."},
+    {"Term": "Approved", "Category": "Status", "Full Form": "Approved for Disbursement", "Explanation": "Loan Manager approved the loan; ready for disbursement and amortization schedule generation."},
+    {"Term": "Disbursed", "Category": "Status", "Full Form": "Active Loan Account", "Explanation": "Funds released, loan account ID issued, repayment schedule active, and monitored for DPD / PAR30."},
+    {"Term": "Fully Repaid", "Category": "Status", "Full Form": "Closed / Settled Loan", "Explanation": "All scheduled principal and interest installments have been paid in full."},
+    {"Term": "Rejected", "Category": "Status", "Full Form": "Declined Application", "Explanation": "Loan Manager declined the application (e.g., excessive debt burden or unmitigated high risk)."},
+    {"Term": "Low / Medium / High Risk", "Category": "Status", "Full Form": "Risk Tier Classification", "Explanation": "Indicative borrower risk band derived from ML PD% and financial capacity indicators."},
 ]
 
 _STAGES = [
@@ -476,9 +581,11 @@ def open_role_network_dialog() -> None:
         + f" · **{unread_all}** unread handoffs across roles"
     )
 
-    tab_net, tab_feed, tab_send = st.tabs(
+    tab_net, tab_perms, tab_glossary, tab_feed, tab_send = st.tabs(
         [
             ":material/hub: Live network & tracker",
+            ":material/admin_panel_settings: Role permissions",
+            ":material/menu_book: Glossary",
             f":material/forum: Communication feed ({len(handoffs)})",
             ":material/send: Broadcast message",
         ]
@@ -537,6 +644,81 @@ def open_role_network_dialog() -> None:
             "Orange glow = sample case location · Gold arrows = unread handoffs · Blue = read · "
             "Green dashed = live ML scoring service."
         )
+
+    with tab_perms:
+        role_meta = STAFF_ROLES.get(active_role, {})
+        st.markdown(f"**Active role:** `{active_role}`")
+        if role_meta.get("description"):
+            st.caption(role_meta["description"])
+
+        perm_df = pd.DataFrame(_PERMISSION_MATRIX_ROWS)
+        if active_role in perm_df.columns:
+            st.markdown(f"**{active_role} access summary**")
+            st.dataframe(
+                perm_df[["Feature", active_role]],
+                hide_index=True,
+                width="stretch",
+                alt=f"Feature permissions for {active_role}",
+            )
+            with st.expander("View full 5-role permission matrix"):
+                st.dataframe(
+                    perm_df,
+                    hide_index=True,
+                    width="stretch",
+                    alt="Full FinGuard AI staff role and feature permission summary",
+                )
+        else:
+            st.dataframe(
+                perm_df,
+                hide_index=True,
+                width="stretch",
+                alt="Full FinGuard AI staff role and feature permission summary",
+            )
+
+    with tab_glossary:
+        st.caption(
+            "Quick reference for banking abbreviations, document-vault statuses, and technical terms used across FinGuard AI."
+        )
+        g_col1, g_col2 = st.columns([3, 2], vertical_alignment="bottom")
+        g_query = g_col1.text_input(
+            "Search term or keyword",
+            placeholder="e.g. DTI, CBC, PII, PAR30, Thin file, Amortization...",
+            icon=":material/search:",
+            key="at_glossary_search",
+        )
+        g_cat = g_col2.segmented_control(
+            "Filter",
+            options=["All", "Abbreviation", "Technical Term", "Status"],
+            default="All",
+            key="at_glossary_cat",
+        )
+
+        glossary_df = pd.DataFrame(_GLOSSARY_ITEMS)
+        if g_cat and g_cat != "All":
+            glossary_df = glossary_df[glossary_df["Category"] == g_cat]
+        if g_query.strip():
+            q = g_query.strip().lower()
+            glossary_df = glossary_df[
+                glossary_df["Term"].str.lower().str.contains(q)
+                | glossary_df["Full Form"].str.lower().str.contains(q)
+                | glossary_df["Explanation"].str.lower().str.contains(q)
+            ]
+
+        if glossary_df.empty:
+            st.info("No matching abbreviations or technical terms found.", icon=":material/search_off:")
+        else:
+            st.dataframe(
+                glossary_df,
+                hide_index=True,
+                width="stretch",
+                column_config={
+                    "Term": st.column_config.TextColumn("Term / Abbr.", width="small"),
+                    "Category": st.column_config.TextColumn("Type", width="small"),
+                    "Full Form": st.column_config.TextColumn("Full Form / Meaning", width="medium"),
+                    "Explanation": st.column_config.TextColumn("Explanation", width="large"),
+                },
+                alt="Searchable glossary of banking abbreviations and technical terms",
+            )
 
 
     with tab_feed:

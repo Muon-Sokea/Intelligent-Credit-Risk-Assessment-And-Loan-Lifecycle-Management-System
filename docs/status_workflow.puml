@@ -1,0 +1,58 @@
+@startuml FinGuard_Status_Workflow
+title FinGuard AI — Document Collection & Loan Lifecycle Status Workflow
+
+skinparam state {
+  BackgroundColor #F8FAFC
+  BorderColor #1B3A6B
+  FontColor #0F172A
+  ArrowColor #2563EB
+}
+
+[*] --> SubmittedToLO : Customer Service collects\nKYC & docs (DOC-XXXX)
+
+state "Stage 1–2: Document Collection Vault (DOC-XXXX)" as DocStage {
+  state "Submitted to Loan Officer" as SubmittedToLO
+  state "Missing Documents" as MissingDocs
+  state "Verified / Ready" as VerifiedReady
+  state "Converted to Application" as Converted
+
+  SubmittedToLO --> MissingDocs : Loan Officer reviews (read-only)\n& requests missing/unclear docs
+  MissingDocs --> SubmittedToLO : Customer Service uploads\nmissing docs & re-delivers
+  SubmittedToLO --> VerifiedReady : Loan Officer accepts packet
+  VerifiedReady --> Converted : Loan Officer creates\nofficial loan application
+  SubmittedToLO --> Converted : Loan Officer directly converts\ncomplete packet to application
+}
+
+Converted --> Pending : Official Loan Application\ncreated (FG-XXXX)
+
+state "Stage 3: Origination & Credit Assessment (FG-XXXX)" as AppStage {
+  state "Pending" as Pending
+  state "Under Review" as UnderReview
+  state "Under Assessment" as UnderAssessment
+  state "Pending Approval" as PendingApproval
+  state "Approved" as Approved
+  state "Rejected" as Rejected
+
+  Pending --> UnderAssessment : Loan Officer submits\nto Credit Assessment
+  UnderReview --> UnderAssessment : Loan Officer resolves\ncorrections & resubmits
+  UnderAssessment --> UnderReview : Credit Analyst requests\napplication corrections
+  UnderAssessment --> PendingApproval : Credit Analyst evaluates\n(ML PD% + Debt Analysis)\n& submits recommendation
+  PendingApproval --> Approved : Loan Manager final\ndecision: Approve
+  PendingApproval --> Rejected : Loan Manager final\ndecision: Reject
+}
+
+Rejected --> [*]
+
+Approved --> Disbursed : Loan Manager disburses loan\n& generates schedule (LN-XXXX)
+
+state "Stage 4: Loan Servicing & Risk Monitoring (LN-XXXX)" as LoanStage {
+  state "Disbursed" as Disbursed : Active servicing\n- Loan Manager logs repayments\n- Risk Officer tracks DPD / alerts\n- LO & CS handle follow-ups / inquiries
+  state "Fully Repaid" as FullyRepaid
+
+  Disbursed --> Disbursed : Partial / scheduled\nrepayments & DPD monitoring
+  Disbursed --> FullyRepaid : Principal & scheduled\nobligations reach 0
+}
+
+FullyRepaid --> [*]
+
+@enduml

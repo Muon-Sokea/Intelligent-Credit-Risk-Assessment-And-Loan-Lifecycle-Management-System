@@ -202,10 +202,9 @@ def render_sidebar_navigation_alignment() -> None:
 
 
 def render_sidebar_brand() -> None:
-    """Render FinGuard AI sidebar brand header with subtle Khmer gold cloud accent."""
+    """Render FinGuard AI sidebar brand header matching the signature Khmer navy-and-gold design."""
     render_sidebar_navigation_alignment()
     cloud_uri = _load_png_data_uri("khmer_cloud_gold.png")
-    logo_uri = _load_brand_logo_data_uri()
     cloud_img = (
         f'<img src="{cloud_uri}" alt="" '
         'style="position:absolute;right:8px;top:6px;height:28px;opacity:0.28;pointer-events:none;" />'
@@ -216,7 +215,6 @@ def render_sidebar_brand() -> None:
         st.html(
             f"""
             <style>
-            /* Keep the brand lockup visible while the sidebar's navigation scrolls. */
             [data-testid="stSidebarUserContent"] [data-testid="stVerticalBlock"] > div:has(.st-key-sidebar-brand),
             .st-key-sidebar-brand {{
                 position:sticky !important;
@@ -237,14 +235,17 @@ def render_sidebar_brand() -> None:
                 margin-bottom:4px;
             ">
                 {cloud_img}
-                <div style="display:flex;align-items:center;gap:9px;position:relative;z-index:1;">
-                    <img src="{logo_uri}" alt="FinGuard AI logo" style="width:34px;height:34px;display:block;" />
+                <div style="display:flex;align-items:center;gap:8px;position:relative;z-index:1;">
+                    <span style="
+                        display:inline-block;width:8px;height:8px;border-radius:50%;
+                        background:#E5B95C;box-shadow:0 0 8px rgba(229,185,92,0.7);
+                    "></span>
                     <span style="font-size:1.08rem;font-weight:700;letter-spacing:-0.01em;color:#F8FAFC;">
                         FinGuard AI
                     </span>
                 </div>
                 <div style="font-size:0.74rem;color:#CBD5E1;margin-top:3px;position:relative;z-index:1;">
-                    Intelligent Credit Risk &amp; Loan Lifecycle Management
+                    Credit Risk &amp; Loan Lifecycle
                 </div>
             </div>
             """
@@ -253,18 +254,27 @@ def render_sidebar_brand() -> None:
 
 
 def render_sidebar_identity(full_name: str, role: str) -> None:
-    """Render the signed-in user's compact avatar and account role."""
+    """Render the signed-in user's compact navy-and-gold identity card."""
     name = html.escape(full_name)
     safe_role = html.escape(role)
     words = [word for word in full_name.split() if word]
     initials = (words[0][0] + words[-1][0]).upper() if len(words) > 1 else (words[0][0].upper() if words else "FG")
     st.html(
         f"""
-        <div style="display:flex;align-items:center;gap:10px;padding:10px 9px;border-top:1px solid rgba(203,213,225,.18);margin-top:8px;">
-          <div aria-label="{name} initials" style="width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;background:#294D79;color:#fff;font-size:.82rem;font-weight:700;border:1px solid rgba(255,255,255,.25);">{html.escape(initials)}</div>
+        <div style="
+            display:flex;align-items:center;gap:10px;padding:10px 11px;margin-top:8px;
+            border-radius:10px;
+            background:linear-gradient(135deg, rgba(27,58,107,0.55) 0%, rgba(15,35,66,0.85) 100%);
+            border:1px solid rgba(217,169,78,0.30);
+        ">
+          <div aria-label="{name} initials" style="
+              width:36px;height:36px;flex:0 0 36px;border-radius:50%;display:grid;place-items:center;
+              background:#1B3A6B;color:#FDE68A;font-size:.80rem;font-weight:700;
+              border:1px solid rgba(229,185,92,0.55);
+          ">{html.escape(initials)}</div>
           <div style="min-width:0;">
             <div style="color:#F8FAFC;font-weight:600;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{name}</div>
-            <div style="color:#B8C7DA;font-size:.72rem;">{safe_role}</div>
+            <div style="color:#E5C98B;font-size:.71rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{safe_role}</div>
           </div>
         </div>
         """
@@ -342,7 +352,6 @@ def render_page_banner(title: str, role_short: str, subtitle: str = "") -> None:
     """Render a compact navy-and-gold executive header banner with Khmer skyline watermark."""
     skyline_uri = _load_png_data_uri("khmer_skyline_gold.png")
     frame_uri = _load_png_data_uri("khmer_frame_gold.png")
-    logo_uri = _load_brand_logo_data_uri()
 
     skyline_img = (
         f'<img src="{skyline_uri}" alt="" '
@@ -380,14 +389,11 @@ def render_page_banner(title: str, role_short: str, subtitle: str = "") -> None:
             {frame_img}
             {skyline_img}
             <div style="position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-                <div style="display:flex;align-items:center;gap:12px;">
-                    <img src="{logo_uri}" alt="FinGuard AI logo" style="width:42px;height:42px;flex:0 0 auto;" />
-                    <div>
+                <div>
                     <div style="font-size:1.45rem;font-weight:700;color:#FFFFFF;line-height:1.2;letter-spacing:-0.02em;">
                         {safe_title}
                     </div>
                     {sub_html}
-                    </div>
                 </div>
                 <div style="display:flex;gap:8px;align-items:center;">
                     <span style="
@@ -407,5 +413,47 @@ def render_page_banner(title: str, role_short: str, subtitle: str = "") -> None:
                 </div>
             </div>
         </div>
+        """
+    )
+
+
+def render_admin_khmer_theme() -> None:
+    """Apply FinGuard AI's Khmer navy-and-gold banking aesthetic to the Admin workspace."""
+    border_uri = _load_png_data_uri("khmer_border_gold.png")
+    border_bg = (
+        f"background-image:url('{border_uri}');background-repeat:repeat-x;background-size:auto 14px;"
+        if border_uri
+        else "background:linear-gradient(90deg, rgba(217,169,78,0.0), rgba(217,169,78,0.55), rgba(217,169,78,0.0));"
+    )
+    st.html(
+        f"""
+        <style>
+        [data-testid="stMain"] [data-testid="stMetric"] {{
+            border-top: 3px solid #D9A94E !important;
+            border-radius: 10px !important;
+            box-shadow: 0 2px 8px rgba(15, 35, 66, 0.05) !important;
+        }}
+        [data-testid="stMain"] [data-testid="stMetricLabel"] {{
+            font-weight: 600 !important;
+            letter-spacing: 0.01em;
+        }}
+        [data-testid="stMain"] [data-testid="stMetricValue"] {{
+            font-weight: 700 !important;
+        }}
+        [data-testid="stMain"] [data-testid="stTabs"] [aria-selected="true"] {{
+            font-weight: 600 !important;
+        }}
+        [data-testid="stMain"] [data-testid="stTabHighlight"] {{
+            background-color: #D9A94E !important;
+        }}
+        .finguard-khmer-divider {{
+            height: 14px;
+            width: 100%;
+            opacity: 0.34;
+            margin: 2px 0 12px 0;
+            {border_bg}
+        }}
+        </style>
+        <div class="finguard-khmer-divider" aria-hidden="true"></div>
         """
     )

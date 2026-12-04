@@ -25,15 +25,19 @@ if role_name == "Loan officer":
     queue = df[df["Status"].isin(["Pending", "Under Review"])]
     assessment_queue = df[df["Status"] == "Under Assessment"]
     missing_documents = sum(1 for r in records if any(not verified for verified in r.get("docs_verified", {}).values()))
-    st.subheader("Application intake & preparation")
-    st.caption("Your work queue focuses on new applications, document completeness, and handoff for credit assessment.")
+    st.subheader("Application intake & preparation", icon=":material/description:")
+    st.caption("Your work queue focuses on reviewing CS document packets, official intake, and handoff for credit assessment.")
     with st.grid(4, gap="medium"):
         st.metric("Applications in intake", len(queue), border=True, height="stretch")
         st.metric("Awaiting assessment", len(assessment_queue), border=True, height="stretch")
-        st.metric("Applications with missing documents", missing_documents, border=True, height="stretch")
-        st.metric("Applications handled", len(df), border=True, height="stretch")
-    st.page_link("app_pages/loan_applications.py", label="Open Loan Applications", icon=":material/description:")
-    st.dataframe(queue[["Application ID", "Applicant", "Purpose", "Status"]].head(8), hide_index=True)
+        st.metric("Incomplete checklists", missing_documents, border=True, height="stretch")
+        st.metric("Total applications", len(df), border=True, height="stretch")
+    with st.container(border=True):
+        h_l, h_r = st.columns([4, 1.5], vertical_alignment="center")
+        h_l.markdown("**Intake queue**")
+        with h_r:
+            st.page_link("app_pages/loan_applications.py", label="Open Loan Applications", icon=":material/arrow_forward:")
+        st.dataframe(queue[["Application ID", "Applicant", "Purpose", "Status"]].head(8), hide_index=True, width="stretch")
     st.stop()
 
 if role_name == "Customer service officer":
@@ -42,16 +46,21 @@ if role_name == "Customer service officer":
     service_apps = df[df["Status"].isin(["Pending", "Under Review", "Approved", "Disbursed"])]
     followup_apps = df[df["Status"].isin(["Pending", "Under Review"])]
     communication_count = sum(len(r.get("customer_communications", [])) for r in records)
-    st.subheader("Customer service & follow-up")
-    st.caption("Review permitted application status, collect requested documents, and support repayment inquiries.")
+    st.subheader("Customer service & follow-up", icon=":material/support_agent:")
+    st.caption("Collect borrower documents in the Sensitive Vault, respond to missing-doc requests, and support repayment inquiries.")
     with st.grid(4, gap="medium"):
-        st.metric("Applications needing customer follow-up", len(followup_apps), border=True, height="stretch")
-        st.metric("Applications with missing documents", missing_documents, border=True, height="stretch")
-        st.metric("Applications awaiting customer response", awaiting_customer, border=True, height="stretch")
+        st.metric("Needs customer follow-up", len(followup_apps), border=True, height="stretch")
+        st.metric("Incomplete checklists", missing_documents, border=True, height="stretch")
+        st.metric("Awaiting customer response", awaiting_customer, border=True, height="stretch")
         st.metric("Recorded communications", communication_count, border=True, height="stretch")
-    st.page_link("app_pages/loan_applications.py", label="Open Loan Applications", icon=":material/description:")
-    st.page_link("app_pages/loan_management.py", label="View Loan & Repayment Status", icon=":material/payments:")
-    st.dataframe(service_apps[["Application ID", "Applicant", "Purpose", "Status"]].head(8), hide_index=True)
+    with st.container(border=True):
+        h_l, h_r1, h_r2 = st.columns([3, 1.5, 1.8], vertical_alignment="center")
+        h_l.markdown("**Active customer cases**")
+        with h_r1:
+            st.page_link("app_pages/loan_applications.py", label="Document Vault", icon=":material/folder_shared:")
+        with h_r2:
+            st.page_link("app_pages/loan_management.py", label="Loan & Repayment Status", icon=":material/payments:")
+        st.dataframe(service_apps[["Application ID", "Applicant", "Purpose", "Status"]].head(8), hide_index=True, width="stretch")
     st.stop()
 
 if role_name == "Credit analyst":

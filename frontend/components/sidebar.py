@@ -30,17 +30,18 @@ ADMIN_NAV_GROUPS = (
 
 
 def _render_section_heading(label: str) -> None:
-    """Render a full-width, left-aligned heading at the navigation icon column."""
+    """Render a full-width, left-aligned Khmer-gold tinted section heading."""
     st.html(
         f"""
         <div style="
             box-sizing:border-box;
             display:block;
             width:100%;
-            padding:6px 0 4px 12px;
-            color:#A6B4C7;
-            font-size:.75rem;
-            font-weight:600;
+            padding:10px 0 4px 12px;
+            color:#D9B675;
+            font-size:.70rem;
+            font-weight:700;
+            letter-spacing:0.06em;
             line-height:1.25;
             text-align:left;
             text-transform:uppercase;

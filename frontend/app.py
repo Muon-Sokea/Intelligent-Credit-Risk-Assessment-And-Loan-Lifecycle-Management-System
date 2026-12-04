@@ -17,7 +17,12 @@ from frontend.core import auth
 from frontend.core.state import STAFF_ROLES, init_session_state
 from frontend.core.permissions import pages_for_role
 from frontend.components.assistive_network import render_assistive_touch
-from frontend.components.branding import render_auth_branding, render_page_banner, render_sidebar_brand
+from frontend.components.branding import (
+    render_admin_khmer_theme,
+    render_auth_branding,
+    render_page_banner,
+    render_sidebar_brand,
+)
 from frontend.components.handoff import render_role_inbox
 from frontend.components.profile import render_profile_page
 from frontend.components.sidebar import render_admin_navigation, render_sidebar_account, render_staff_navigation
@@ -258,19 +263,24 @@ def _admin_workspace(user):
     from frontend.core.permissions import FEATURE_ACCESS, ROLE_DESCRIPTIONS, normalize_role
     from frontend.core.settings_store import get_system_configuration
 
-    render_page_banner("System Administration", "System Administrator", "Intelligent Credit Risk & Loan Lifecycle Management")
-    setup_notice = st.session_state.pop("admin_setup_notice", None)
-    if setup_notice:
-        st.success(setup_notice)
-    st.caption(f"Signed in as {user['name']} ? {user['staff_id']} ? Staff access administration")
-    system_settings = get_system_configuration()
-    if system_settings["announcement_enabled"] and system_settings["announcement_message"].strip():
-        st.info(system_settings["announcement_message"])
     with st.sidebar:
         render_sidebar_brand()
         section = render_admin_navigation()
         render_role_inbox(auth.ADMIN)
         render_sidebar_account(user["name"], auth.ADMIN)
+
+    render_page_banner(
+        section if section != "Overview" else "System Administration",
+        "System Administrator",
+        f"Signed in as {user['name']} · {user['staff_id']} · Staff Governance & System Administration",
+    )
+    render_admin_khmer_theme()
+    setup_notice = st.session_state.pop("admin_setup_notice", None)
+    if setup_notice:
+        st.success(setup_notice)
+    system_settings = get_system_configuration()
+    if system_settings["announcement_enabled"] and system_settings["announcement_message"].strip():
+        st.info(system_settings["announcement_message"])
 
     people = auth.accounts()
     pending = [p for p in people if p["status"] == "Pending"]
@@ -279,22 +289,25 @@ def _admin_workspace(user):
     archived = [p for p in people if p["status"] == "Archived"]
 
     if section == "Overview":
-        st.subheader("Administration Overview")
+        st.subheader("Administration Overview", icon=":material/admin_panel_settings:")
         st.caption("Staff access, registration, and administrative activity at a glance.")
         counts = [len(people), len(active), len(pending), len(suspended), len(archived)]
-        metric_cols = st.columns(5)
-        for col, label, value in zip(metric_cols, ("Staff Accounts", "Active", "Pending", "Suspended", "Archived"), counts):
-            col.metric(label, value)
+        with st.grid(5, gap="medium"):
+            for label, value in zip(("Staff Accounts", "Active", "Pending", "Suspended", "Archived"), counts):
+                st.metric(label, value, border=True, height="stretch")
         role_counts = {role: sum(1 for person in people if person["role"] == role) for role in (*auth.ROLES, auth.ADMIN)}
-        left, right = st.columns([1, 1.5])
+        left, right = st.columns([1, 1.5], gap="medium")
         with left:
-            st.markdown("**Staff by role**")
-            st.dataframe([{"Role": role, "Staff accounts": count} for role, count in role_counts.items()], hide_index=True, width="stretch")
+            with st.container(border=True):
+                st.markdown("**Staff by role**")
+                st.dataframe([{"Role": role, "Staff accounts": count} for role, count in role_counts.items()], hide_index=True, width="stretch")
         with right:
-            st.markdown("**Role distribution**")
-            st.bar_chart(pd.DataFrame({"Role": list(role_counts), "Staff": list(role_counts.values())}).set_index("Role"), height=250)
-        st.markdown("**Recent administrative activity**")
-        st.dataframe(auth.activity(8), hide_index=True, width="stretch")
+            with st.container(border=True):
+                st.markdown("**Role distribution**")
+                st.bar_chart(pd.DataFrame({"Role": list(role_counts), "Staff": list(role_counts.values())}).set_index("Role"), height=250)
+        with st.container(border=True):
+            st.markdown("**Recent administrative activity**")
+            st.dataframe(auth.activity(8), hide_index=True, width="stretch")
         st.markdown("**Quick actions**")
         q1, q2, q3, q4 = st.columns(4)
         for col, label, key, destination in (
@@ -308,15 +321,19 @@ def _admin_workspace(user):
                 st.rerun()
 
     elif section == "Pending Registrations":
-        st.subheader("Pending Registrations")
+        st.subheader("Pending Registrations", icon=":material/person_add:")
         st.caption("Review submitted staff details, assign a banking role, and record your approval or rejection reason.")
-        search = st.text_input("Search registrations", placeholder="Name, Staff ID, or email", key="pending_search")
+        search = st.text_input("Search registrations", placeholder="Name, Staff ID, or email", icon=":material/search:", key="pending_search")
         results = [p for p in pending if search.lower() in f"{p['full_name']} {p['staff_id']} {p['email']}".lower()]
         if not results:
             st.info("No pending registrations match the search.")
         for p in results:
             with st.container(border=True):
-                st.markdown(f"**{p['full_name']}** ? {p['staff_id']} ? {p['email']} ? Registered {p['created_at'][:10]}")
+                h_l, h_r = st.columns([4, 1], vertical_alignment="center")
+                h_l.markdown(f"**{p['full_name']}** · `{p['staff_id']}` · {p['email']} · Registered {p['created_at'][:10]}")
+                with h_r:
+                    with st.container(horizontal=True, horizontal_alignment="right"):
+                        st.badge("Pending", color="orange")
                 role = st.selectbox("Assign role", auth.ROLES, key=f"approve_role_{p['id']}")
                 reason = st.text_input("Approval / rejection reason", key=f"approve_reason_{p['id']}", placeholder="Required; recorded in Administrative Activity")
                 x, y = st.columns(2)
@@ -365,14 +382,15 @@ def _admin_workspace(user):
                             st.code(temporary_password)
                             people = auth.accounts()
 
-        c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
-        query = c1.text_input("Search staff", placeholder="Staff ID, name, or work email", key="directory_search")
-        role_values = ["All"] + list(auth.ROLES) + [auth.ADMIN]
-        role_filter = c2.selectbox("Role", role_values, key="directory_role")
-        status_values = ["All", "Pending", "Active", "Rejected", "Suspended", "Archived"]
-        status_filter = c3.selectbox("Account status", status_values, key="directory_status")
-        departments = ["All"] + sorted({p["department"] for p in people if p.get("department")})
-        department_filter = c4.selectbox("Department", departments, key="directory_department")
+        with st.container(border=True):
+            c1, c2, c3, c4 = st.columns([2, 1, 1, 1])
+            query = c1.text_input("Search staff", placeholder="Staff ID, name, or work email", icon=":material/search:", key="directory_search")
+            role_values = ["All"] + list(auth.ROLES) + [auth.ADMIN]
+            role_filter = c2.selectbox("Role", role_values, key="directory_role")
+            status_values = ["All", "Pending", "Active", "Rejected", "Suspended", "Archived"]
+            status_filter = c3.selectbox("Account status", status_values, key="directory_status")
+            departments = ["All"] + sorted({p["department"] for p in people if p.get("department")})
+            department_filter = c4.selectbox("Department", departments, key="directory_department")
         shown = [p for p in people
                  if query.lower() in f"{p['full_name']} {p['staff_id']} {p['email']}".lower()
                  and (role_filter == "All" or p["role"] == role_filter)
@@ -386,8 +404,21 @@ def _admin_workspace(user):
         if visible:
             table_fields = ("staff_id", "full_name", "email", "phone", "department", "role", "status", "created_at", "last_login_at")
             st.dataframe([{key: person.get(key) for key in table_fields} for person in visible], hide_index=True, width="stretch")
-            choice = st.selectbox("Open staff profile", visible, format_func=lambda p: f"{p['full_name']} ? {p['staff_id']} ? {p['status']}", key="directory_selected")
-            st.markdown(f"### {choice['full_name']} ? {choice['staff_id']}")
+            choice = st.selectbox("Open staff profile", visible, format_func=lambda p: f"{p['full_name']} · {p['staff_id']} · {p['status']}", key="directory_selected")
+            status_badge_color = {
+                "Active": "green",
+                "Pending": "orange",
+                "Suspended": "red",
+                "Archived": "gray",
+                "Rejected": "gray",
+            }.get(choice["status"], "blue")
+            p_head_l, p_head_r = st.columns([3.5, 1.5], vertical_alignment="center")
+            p_head_l.markdown(f"### {choice['full_name']} · `{choice['staff_id']}`")
+            with p_head_r:
+                with st.container(horizontal=True, horizontal_alignment="right"):
+                    st.badge(choice["status"], color=status_badge_color)
+                    if choice.get("role"):
+                        st.badge(choice["role"], color="blue")
             detail_tabs = st.tabs(["Personal & Employment", "Role & Access", "Activity", "Account Actions"])
             with detail_tabs[0]:
                 info1, info2 = st.columns(2)
@@ -411,19 +442,19 @@ def _admin_workspace(user):
                             ok, message = auth.update_staff_profile(choice["id"], {"full_name": edit_name, "email": edit_email, "phone": edit_phone, "department": edit_department, "job_title": edit_job, "branch": edit_branch}, user["staff_id"], edit_reason)
                             (st.success if ok else st.error)(message)
                             if ok: st.rerun()
-                st.caption(f"Approved: {choice.get('approved_at') or 'Not recorded'} ? Approved by: {choice.get('approved_by') or 'Not recorded'} ? Last login: {choice.get('last_login_at') or 'Not recorded'}")
+                st.caption(f"Approved: {choice.get('approved_at') or 'Not recorded'} · Approved by: {choice.get('approved_by') or 'Not recorded'} · Last login: {choice.get('last_login_at') or 'Not recorded'}")
             with detail_tabs[1]:
                 st.write(f"**Assigned role:** {choice.get('role') or 'Not assigned'}")
                 policy_role = normalize_role(choice.get("role"))
                 st.write(f"**Role description:** {ROLE_DESCRIPTIONS.get(policy_role, 'No role assigned.')}")
                 allowed_features = [feature for feature, roles in FEATURE_ACCESS.items() if policy_role in roles]
                 st.write("**Authorized features:** " + (", ".join(allowed_features) or "None"))
-                st.write(f"**Role assignment:** {choice.get('role_assigned_at') or 'Not recorded'} ? By {choice.get('role_assigned_by') or 'Not recorded'}")
+                st.write(f"**Role assignment:** {choice.get('role_assigned_at') or 'Not recorded'} · By {choice.get('role_assigned_by') or 'Not recorded'}")
                 if section == "Role Management" and choice["status"] in {"Active", "Suspended"} and choice.get("role") != auth.ADMIN:
                     current_role = choice.get("role") if choice.get("role") in auth.ROLES else auth.ROLES[0]
                     new_role = st.selectbox("New role", auth.ROLES, index=auth.ROLES.index(current_role), key=f"new_role_{choice['id']}")
                     role_reason = st.text_input("Reason for role change", key=f"role_reason_{choice['id']}")
-                    confirm_role = st.checkbox(f"Confirm {current_role} ? {new_role}", key=f"confirm_role_{choice['id']}")
+                    confirm_role = st.checkbox(f"Confirm {current_role} → {new_role}", key=f"confirm_role_{choice['id']}")
                     if st.button("Save Role Assignment", key=f"save_role_{choice['id']}", type="primary", disabled=not confirm_role):
                         if not role_reason.strip(): st.error("Enter a role change reason.")
                         elif auth.change_role(choice["id"], new_role, user["staff_id"], role_reason): st.success("Role updated and recorded."); st.rerun()
@@ -442,7 +473,7 @@ def _admin_workspace(user):
                 elif choice["status"] in {"Active", "Suspended", "Archived"}:
                     target = "Suspended" if choice["status"] == "Active" else ("Archived" if choice["status"] == "Suspended" else "Active")
                     status_reason = st.text_input("Reason for status change", key=f"status_reason_{choice['id']}")
-                    confirm_status = st.checkbox(f"Confirm {choice['status']} ? {target} for {choice['staff_id']}", key=f"confirm_status_{choice['id']}")
+                    confirm_status = st.checkbox(f"Confirm {choice['status']} → {target} for {choice['staff_id']}", key=f"confirm_status_{choice['id']}")
                     if st.button(f"{target} Account", key=f"account_status_{choice['id']}", disabled=not confirm_status):
                         if not status_reason.strip(): st.error("Enter a reason for this account status change.")
                         elif auth.set_status(choice["id"], target, user["staff_id"], status_reason): st.success(f"Account {target.lower()}."); st.rerun()
@@ -497,7 +528,7 @@ def _admin_workspace(user):
                     st.write("Features: " + ", ".join(feature for feature, roles in FEATURE_ACCESS.items() if role in roles))
 
     elif section == "Administrative Activity":
-        st.subheader("Administrative Activity ? Read only")
+        st.subheader("Administrative Activity — Read only", icon=":material/history:")
         admin_tab, support_tab = st.tabs(["Administrative Activity", "Support Reports"])
         with admin_tab:
             records = auth.activity()
@@ -516,7 +547,9 @@ def _admin_workspace(user):
             if not support:
                 st.info("No support reports have been submitted.")
             for request in support:
-                with st.expander(f"{request['status']} ? {request['subject']} ? {request['full_name']} ? {request['submitted_at']}"):
+                sup_color = "green" if request["status"] == "Resolved" else "blue" if request["status"] == "In Review" else "orange"
+                with st.expander(f"{request['status']} · {request['subject']} · {request['full_name']} · {request['submitted_at']}"):
+                    st.badge(request["status"], color=sup_color)
                     st.write(request["details"])
                     if request["status"] != "Resolved":
                         resolution_reason = st.text_input("Review note", key=f"support_reason_{request['id']}")
