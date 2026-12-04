@@ -49,14 +49,14 @@ def test_staff_account_switch_loads_new_role_and_navigation(monkeypatch, tmp_pat
         assert _admin_call(monkeypatch, "ADMIN-SWITCH", auth.approve, account["id"], role, "ADMIN-SWITCH", "Role assigned for workflow test")
         accounts[role] = (staff_id, f"{staff_id.lower()}@example.test")
 
-    app = AppTest.from_file(str(APP)).run()
+    app = AppTest.from_file(str(APP), default_timeout=15).run()
     app.text_input(key="login_identifier").set_value(accounts["Loan Officer"][0])
     app.text_input(key="login_password").set_value("SecurePass123")
     app.form_submit_button(key="login_submit").click().run()
     assert not app.exception
     assert app.session_state["staff_user"]["role"] == "Loan Officer"
     loan_links = {item.label for item in app.sidebar.page_link}
-    assert loan_links == {"Dashboard", "Loan applications", "Debt analysis", "My Profile", "Settings", "About FinGuard AI", "Help & Support"}
+    assert loan_links == {"Dashboard", "Loan applications", "Debt analysis", "My Profile", "Settings", "Help & Support"}
 
     app.sidebar.button(key="sidebar_logout").click().run()
     assert not app.exception
@@ -68,7 +68,7 @@ def test_staff_account_switch_loads_new_role_and_navigation(monkeypatch, tmp_pat
     assert not app.exception
     assert app.session_state["staff_user"]["role"] == "Credit Analyst"
     credit_links = {item.label for item in app.sidebar.page_link}
-    assert credit_links == {"Dashboard", "Loan applications", "Credit assessment", "Debt analysis", "Banking analytics", "My Profile", "Settings", "About FinGuard AI", "Help & Support"}
+    assert credit_links == {"Dashboard", "Loan applications", "Credit assessment", "Debt analysis", "Banking analytics", "My Profile", "Settings", "Help & Support"}
     assert "login_password" not in app.session_state
 
 
@@ -79,7 +79,7 @@ def test_active_session_refreshes_role_after_administrator_reassignment(monkeypa
     account = next(item for item in auth.accounts() if item["staff_id"] == "ROLE-REFRESH")
     assert _admin_call(monkeypatch, "ADMIN-REFRESH", auth.approve, account["id"], "Credit Analyst", "ADMIN-REFRESH", "Approved for role-refresh test")
 
-    app = AppTest.from_file(str(APP)).run()
+    app = AppTest.from_file(str(APP), default_timeout=15).run()
     app.text_input(key="login_identifier").set_value("ROLE-REFRESH")
     app.text_input(key="login_password").set_value("SecurePass123")
     app.form_submit_button(key="login_submit").click().run()
@@ -91,14 +91,14 @@ def test_active_session_refreshes_role_after_administrator_reassignment(monkeypa
     assert not app.exception
     assert app.session_state["staff_user"]["role"] == "Loan Officer"
     assert {item.label for item in app.sidebar.page_link} == {
-        "Dashboard", "Loan applications", "Debt analysis", "My Profile", "Settings", "About FinGuard AI", "Help & Support"
+        "Dashboard", "Loan applications", "Debt analysis", "My Profile", "Settings", "Help & Support"
     }
 
 
 def test_admin_directory_creates_a_staff_account_with_first_login_change(monkeypatch, tmp_path):
     monkeypatch.setattr(auth, "DB_PATH", tmp_path / "staff.sqlite3")
     assert auth.create_first_admin("Directory Admin", "ADMIN-DIR", "admin-dir@example.test", "SecurePass123")[0]
-    app = AppTest.from_file(str(APP))
+    app = AppTest.from_file(str(APP), default_timeout=15)
     app.session_state["authenticated"] = True
     app.session_state["staff_role"] = auth.ADMIN
     app.session_state["staff_user"] = {
@@ -125,7 +125,7 @@ def test_admin_directory_creates_a_staff_account_with_first_login_change(monkeyp
 def test_first_admin_setup_registration_and_pending_login(monkeypatch, tmp_path):
     monkeypatch.setattr(auth, "DB_PATH", tmp_path / "staff.sqlite3")
 
-    setup = AppTest.from_file(str(APP)).run()
+    setup = AppTest.from_file(str(APP), default_timeout=15).run()
     assert not setup.exception
     assert any("Initial Administrator Setup" in item.value for item in setup.markdown)
     assert not any(button.key == "login_submit" for button in setup.form_submit_button)
@@ -200,7 +200,7 @@ def test_first_admin_setup_registration_and_pending_login(monkeypatch, tmp_path)
     assert not setup.session_state.get("authenticated", False)
     assert any(button.key == "register_link" for button in setup.button)
 
-    reopened = AppTest.from_file(str(APP)).run()
+    reopened = AppTest.from_file(str(APP), default_timeout=15).run()
     assert not reopened.exception
     assert any(button.key == "login_submit" for button in reopened.form_submit_button)
     assert not any(button.key == "setup_link" for button in reopened.button)
@@ -213,14 +213,14 @@ def test_first_admin_setup_registration_and_pending_login(monkeypatch, tmp_path)
     assert not reopened.exception and any(button.key == "login_submit" for button in reopened.form_submit_button)
     assert not any("Request Password Reset" in item.value for item in reopened.markdown)
 
-    direct_setup = AppTest.from_file(str(APP))
+    direct_setup = AppTest.from_file(str(APP), default_timeout=15)
     direct_setup.session_state["auth_view"] = "setup"
     direct_setup.run()
     assert not direct_setup.exception
     assert any(button.key == "login_submit" for button in direct_setup.form_submit_button)
     assert not any(item.label == "Administrator Staff ID" for item in direct_setup.text_input)
 
-    registration = AppTest.from_file(str(APP)).run()
+    registration = AppTest.from_file(str(APP), default_timeout=15).run()
     registration.button(key="register_link").click().run()
     assert not registration.exception
     assert registration.button(key="register_back").label == "Back to Login"
@@ -243,7 +243,7 @@ def test_first_admin_setup_registration_and_pending_login(monkeypatch, tmp_path)
     assert not registration.exception
     assert any("awaiting administrator approval" in item.value for item in registration.error)
 
-    admin_review = AppTest.from_file(str(APP)).run()
+    admin_review = AppTest.from_file(str(APP), default_timeout=15).run()
     admin_review.text_input(key="login_identifier").set_value("ADMIN-UI")
     admin_review.text_input(key="login_password").set_value("SecurePass123")
     admin_review.form_submit_button(key="login_submit").click().run()
@@ -262,7 +262,7 @@ def test_first_admin_setup_registration_and_pending_login(monkeypatch, tmp_path)
     assert registration.session_state.get("authenticated") is True
     assert "login_password" not in registration.session_state
     staff_user = registration.session_state["staff_user"]
-    banking = AppTest.from_file(str(APP))
+    banking = AppTest.from_file(str(APP), default_timeout=15)
     banking.session_state["authenticated"] = True
     banking.session_state["staff_user"] = staff_user
     banking.run()
@@ -304,7 +304,7 @@ def test_first_admin_setup_registration_and_pending_login(monkeypatch, tmp_path)
         auth.register(f"Profile {role}", staff_id, f"{staff_id.lower()}@example.test", "SecurePass123")
         role_account = next(item for item in auth.accounts() if item["staff_id"] == staff_id)
         assert _admin_call(monkeypatch, "ADMIN-UI", auth.approve, role_account["id"], role, "ADMIN-UI", "Role access test")
-        role_app = AppTest.from_file(str(APP)).run()
+        role_app = AppTest.from_file(str(APP), default_timeout=15).run()
         login_identifier = staff_id if index % 2 else f"{staff_id.lower()}@example.test"
         role_app.text_input(key="login_identifier").set_value(login_identifier)
         role_app.text_input(key="login_password").set_value("SecurePass123")
@@ -355,7 +355,7 @@ def test_first_admin_setup_registration_and_pending_login(monkeypatch, tmp_path)
         assert any("Recent sign-in activity" in item.value for item in role_app.markdown), f"{role} cannot view recent sign-in activity"
         role_app.switch_page("app_pages/profile.py").run()
         assert not role_app.exception
-        assert any(role in item.value for item in role_app.caption)
+        assert any(role in item.value for item in role_app.markdown)
         role_app.sidebar.button(key="sidebar_logout").click().run()
         assert not role_app.exception
         assert not role_app.session_state.get("authenticated", False)

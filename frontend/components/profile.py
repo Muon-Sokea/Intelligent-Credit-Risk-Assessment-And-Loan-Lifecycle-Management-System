@@ -29,19 +29,26 @@ def render_profile_page(*, show_heading: bool = True) -> None:
     st.write("Review your staff identity and recorded activity.")
     st.html("""
     <style>
-      .profile-avatar { width:68px;height:68px;border-radius:50%;display:grid;place-items:center;
-        background:#173B6C;color:#fff;font-size:1.35rem;font-weight:700;letter-spacing:.03em;
-        border:3px solid #E8EEF7;box-shadow:0 2px 8px rgba(15,35,66,.12); }
-      .profile-summary h2 { margin:.1rem 0 .25rem;color:#102A50;font-size:1.35rem; }
-      .profile-summary p { margin:0;color:#64748B; }
+      .profile-avatar { width:64px;height:64px;border-radius:50%;display:grid;place-items:center;
+        background:linear-gradient(135deg,#0F2342,#1B3A6B);color:#FDE68A;font-size:1.3rem;font-weight:700;letter-spacing:.03em;
+        border:2.5px solid rgba(217,169,78,0.68);box-shadow:0 4px 12px rgba(15,35,66,.18); }
+      .profile-summary h2 { margin:0 0 .2rem;font-size:1.32rem;font-weight:700;letter-spacing:-.015em; }
+      .profile-summary p { margin:0;color:#64748B;font-size:.9rem; }
     </style>
     """)
+    status_color = "green" if profile["status"] == "Active" else "red" if profile["status"] == "Suspended" else "orange"
     with st.container(border=True):
-        avatar_col, detail_col, action_col = st.columns([1, 5, 1.35], vertical_alignment="center")
+        avatar_col, detail_col, action_col = st.columns([0.75, 5.25, 1.35], vertical_alignment="center")
         avatar_col.html(f'<div class="profile-avatar" aria-label="{escape(profile["full_name"])} initials">{escape(_initials(profile["full_name"]))}</div>')
         with detail_col:
-            st.markdown(f'<div class="profile-summary"><h2>{escape(profile["full_name"])}</h2><p>{escape(profile["staff_id"])} &nbsp;?&nbsp; {escape(profile["email"])}</p></div>', unsafe_allow_html=True)
-            st.caption(f"{profile['role']} ? {profile['status']}")
+            st.markdown(
+                f'<div class="profile-summary"><h2>{escape(profile["full_name"])}</h2>'
+                f'<p>{escape(profile["staff_id"])} &nbsp;&middot;&nbsp; {escape(profile["email"])}</p></div>',
+                unsafe_allow_html=True,
+            )
+            with st.container(horizontal=True):
+                st.badge(profile["role"], color="blue")
+                st.badge(profile["status"], color=status_color)
         if not st.session_state.get("profile_editing", False):
             if action_col.button("Edit Profile", icon=":material/edit:", key="profile_edit_toggle", width="stretch"):
                 st.session_state.profile_editing = True

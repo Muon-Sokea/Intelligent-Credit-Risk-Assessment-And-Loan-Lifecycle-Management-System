@@ -33,7 +33,7 @@ FEATURE_ACCESS: dict[str, frozenset[str]] = {
     "staff-administration": frozenset((ADMIN,)),
     "my-profile": frozenset(ALL_ROLES),
     "settings": frozenset(ALL_ROLES),
-    "about-finguard": frozenset(ALL_ROLES),
+    "about-finguard": frozenset((ADMIN,)),
     "help-support": frozenset(ALL_ROLES),
     "system-configuration": frozenset((ADMIN,)),
 }

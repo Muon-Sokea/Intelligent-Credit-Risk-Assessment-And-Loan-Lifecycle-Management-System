@@ -59,6 +59,8 @@ def _render_auth_styles():
       .st-key-auth-card [data-baseweb="input"] { min-height:46px; border:1px solid #CBD5E1; border-radius:8px; background:#fff; }
       .st-key-auth-card [data-baseweb="input"]:focus-within { border-color:#1B3A6B; box-shadow:0 0 0 3px rgba(27,58,107,.12); }
       .st-key-auth-card [data-baseweb="input"] input { min-height:44px; font-size:.94rem; }
+      input[type="password"]::-ms-reveal, input[type="password"]::-ms-clear { display:none !important; }
+      .st-key-auth-card [data-testid="InputInstructions"] { display:none !important; }
       .st-key-auth-card [data-testid="stTextInput"] label { font-size:.84rem; font-weight:600; margin-bottom:.3rem; }
       .st-key-auth-card [data-testid="stButton"] button, .st-key-auth-card [data-testid="stFormSubmitButton"] button { min-height:46px; border-radius:8px; font-weight:600; }
       .st-key-auth-card .st-key-reset_password_submit { width:calc(100% + 27.6px) !important; max-width:none !important; flex-shrink:0; margin-left:-13.8px; }
@@ -634,7 +636,6 @@ ALL_PAGES = {
     "banking-analytics": st.Page("app_pages/banking_analytics.py", title="Banking analytics", url_path="banking-analytics", icon=":material/analytics:"),
     "my-profile": st.Page("app_pages/profile.py", title="My Profile", url_path="my-profile", icon=":material/person:"),
     "settings": st.Page("app_pages/settings.py", title="Settings", url_path="settings", icon=":material/settings:"),
-    "about-finguard": st.Page("app_pages/about.py", title="About FinGuard AI", url_path="about-finguard", icon=":material/info:"),
     "help-support": st.Page("app_pages/help_support.py", title="Help & Support", url_path="help-support", icon=":material/help:"),
 }
 allowed = set(pages_for_role(role_name))
@@ -654,7 +655,7 @@ for group_name, page_ids in role_groups.get(role_name, []):
     group_pages = [ALL_PAGES[page_id] for page_id in page_ids if page_id in allowed]
     if group_pages:
         nav_sections[group_name] = group_pages
-nav_sections["Personal"] = [ALL_PAGES[page_id] for page_id in ("my-profile", "settings", "about-finguard", "help-support")]
+nav_sections["Personal"] = [ALL_PAGES[page_id] for page_id in ("my-profile", "settings", "help-support")]
 current_page = st.navigation(nav_sections, position="hidden")
 if role_was_changed and current_page.url_path != ALL_PAGES["dashboard"].url_path:
     st.switch_page(ALL_PAGES["dashboard"])
@@ -668,5 +669,6 @@ system_settings = get_system_configuration()
 if system_settings["announcement_enabled"] and system_settings["announcement_message"].strip():
     st.info(system_settings["announcement_message"])
 render_page_banner(current_page.title, role_meta["short"], "Intelligent Credit Risk & Loan Lifecycle Management")
+if user["role"] != auth.ADMIN:
+    render_assistive_touch(role_name)
 current_page.run()
-render_assistive_touch(role_name)

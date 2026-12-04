@@ -4,7 +4,7 @@ from __future__ import annotations
 import streamlit as st
 
 from frontend.core import auth
-from frontend.core.permissions import get_current_staff
+from frontend.core.permissions import ADMIN, get_current_staff
 from frontend.core.settings_store import ROLE_NOTIFICATION_CATEGORIES, get_preferences, save_preferences
 from frontend.components.system_pages import render_about_page, render_help_page
 
@@ -18,9 +18,13 @@ def render_settings_page() -> None:
     preferences = get_preferences()
     st.title("Settings")
     st.caption("Manage your own account details, notification preferences, appearance, and security.")
+    settings_sections = ["Account Settings", "Notifications", "Appearance", "Security"]
+    if user.get("role") == ADMIN:
+        settings_sections.append("About FinGuard AI")
+    settings_sections.append("Help & Support")
     section = st.radio(
         "Settings section",
-        ["Account Settings", "Notifications", "Appearance", "Security", "About FinGuard AI", "Help & Support"],
+        settings_sections,
         horizontal=True,
         label_visibility="collapsed",
         key="personal_settings_section",

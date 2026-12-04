@@ -20,11 +20,11 @@ from frontend.core.permissions import ACTION_ACCESS, FEATURE_ACCESS, can_access_
 
 def test_feature_matrix_matches_the_staff_banking_roles():
     expected = {
-        "Loan officer": {"dashboard", "loan-applications", "debt-analysis", "my-profile", "settings", "about-finguard", "help-support"},
-        "Credit analyst": {"dashboard", "loan-applications", "credit-assessment", "debt-analysis", "banking-analytics", "my-profile", "settings", "about-finguard", "help-support"},
-        "Loan manager": {"dashboard", "loan-applications", "credit-assessment", "debt-analysis", "loan-management", "risk-monitoring", "banking-analytics", "my-profile", "settings", "about-finguard", "help-support"},
-        "Risk management officer": {"dashboard", "credit-assessment", "debt-analysis", "loan-management", "risk-monitoring", "banking-analytics", "my-profile", "settings", "about-finguard", "help-support"},
-        "Customer service officer": {"dashboard", "loan-applications", "loan-management", "my-profile", "settings", "about-finguard", "help-support"},
+        "Loan officer": {"dashboard", "loan-applications", "debt-analysis", "my-profile", "settings", "help-support"},
+        "Credit analyst": {"dashboard", "loan-applications", "credit-assessment", "debt-analysis", "banking-analytics", "my-profile", "settings", "help-support"},
+        "Loan manager": {"dashboard", "loan-applications", "credit-assessment", "debt-analysis", "loan-management", "risk-monitoring", "banking-analytics", "my-profile", "settings", "help-support"},
+        "Risk management officer": {"dashboard", "credit-assessment", "debt-analysis", "loan-management", "risk-monitoring", "banking-analytics", "my-profile", "settings", "help-support"},
+        "Customer service officer": {"dashboard", "loan-applications", "loan-management", "my-profile", "settings", "help-support"},
     }
     for role, pages in expected.items():
         assert set(pages_for_role(role)) == pages

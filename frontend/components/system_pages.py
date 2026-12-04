@@ -34,35 +34,44 @@ def render_about_page() -> None:
     health = system_health()
     organization_logo = get_organization_logo()
     st.title("About FinGuard AI")
-    st.caption("Product and release information available in this application configuration.")
-    if BRAND_LOGO_SVG.is_file():
-        st.image(str(BRAND_LOGO_SVG), width=76)
-    st.header(settings["system_display_name"] or config.PROJECT_TITLE)
-    st.write(f"**Full system title**  \n{config.SYSTEM_FULL_TITLE}")
-    st.write("**Description**  ")
-    st.write(settings["full_description"] or config.PROJECT_DESCRIPTION)
-    st.write(f"**Purpose**  \n{config.SYSTEM_PURPOSE}")
-    left, right = st.columns(2)
-    left.markdown(f"**System version**  \n{getattr(config, 'SYSTEM_VERSION', 'Not configured')}")
-    right.markdown(f"**Organization**  \n{settings['organization_name'] or 'Not configured'}")
-    left.markdown(f"**System category**  \n{config.SYSTEM_CATEGORY}")
-    right.markdown(f"**Last updated**  \n{getattr(config, 'LAST_UPDATED', None) or 'Not configured'}")
-    left.markdown(f"**Development team**  \n{getattr(config, 'DEVELOPMENT_TEAM', 'Not configured')}")
-    right.markdown(f"**Release date**  \n{getattr(config, 'RELEASE_DATE', None) or 'Not configured'}")
-    left.markdown(f"**Support contact**  \n{settings['organization_email'] or getattr(config, 'SUPPORT_EMAIL', '') or 'Not configured'}")
-    if organization_logo:
-        st.markdown("**Organization logo**")
-        st.image(organization_logo["content"], width=100)
-    else:
-        st.markdown("**Organization logo**  \nNot configured")
-    st.markdown(f"**Organization address**  \n{settings['organization_address'] or 'Not configured'}")
-    st.markdown(f"**Organization phone**  \n{settings['organization_phone'] or 'Not configured'}")
-    st.markdown(f"**Organization website**  \n{settings['organization_website'] or 'Not configured'}")
-    st.markdown(f"**Technology stack**  \n{', '.join(config.TECHNOLOGY_STACK)}")
-    st.markdown(f"**Release notes**  \n{settings['release_notes'] or 'Not configured'}")
-    st.subheader("System status")
-    for label, value in health.items():
-        st.write(f"**{label}:** {value}")
+    st.caption("Product, organization, and release information available in this application configuration.")
+
+    with st.container(border=True):
+        logo_col, info_col = st.columns([0.9, 5.5], vertical_alignment="center")
+        with logo_col:
+            if BRAND_LOGO_SVG.is_file():
+                st.image(str(BRAND_LOGO_SVG), width=68)
+        with info_col:
+            st.subheader(settings["system_display_name"] or config.PROJECT_TITLE)
+            st.caption(config.SYSTEM_FULL_TITLE)
+            st.write(settings["full_description"] or config.PROJECT_DESCRIPTION)
+        st.markdown(f"**Purpose:** {config.SYSTEM_PURPOSE}")
+
+    with st.container(border=True):
+        st.subheader("System & Organization Details", icon=":material/info:")
+        left, right = st.columns(2)
+        left.markdown(f"**System version**  \n{getattr(config, 'SYSTEM_VERSION', 'Not configured')}")
+        right.markdown(f"**Organization**  \n{settings['organization_name'] or 'Not configured'}")
+        left.markdown(f"**System category**  \n{config.SYSTEM_CATEGORY}")
+        right.markdown(f"**Last updated**  \n{getattr(config, 'LAST_UPDATED', None) or 'Not configured'}")
+        left.markdown(f"**Development team**  \n{getattr(config, 'DEVELOPMENT_TEAM', 'Not configured')}")
+        right.markdown(f"**Release date**  \n{getattr(config, 'RELEASE_DATE', None) or 'Not configured'}")
+        left.markdown(f"**Support contact**  \n{settings['organization_email'] or getattr(config, 'SUPPORT_EMAIL', '') or 'Not configured'}")
+        right.markdown(f"**Organization phone**  \n{settings['organization_phone'] or 'Not configured'}")
+        left.markdown(f"**Organization address**  \n{settings['organization_address'] or 'Not configured'}")
+        right.markdown(f"**Organization website**  \n{settings['organization_website'] or 'Not configured'}")
+        if organization_logo:
+            st.markdown("**Organization logo**")
+            st.image(organization_logo["content"], width=100)
+        st.markdown(f"**Technology stack**  \n{', '.join(config.TECHNOLOGY_STACK)}")
+        st.markdown(f"**Release notes**  \n{settings['release_notes'] or 'Not configured'}")
+
+    with st.container(border=True):
+        st.subheader("System status", icon=":material/monitor_heart:")
+        status_cols = st.columns(min(4, max(1, len(health))))
+        for idx, (label, value) in enumerate(health.items()):
+            status_cols[idx % len(status_cols)].metric(label, str(value), border=True)
+
     st.caption(f"Copyright or ownership: {getattr(config, 'COPYRIGHT_OWNER', '') or 'Not configured'}")
 
 
