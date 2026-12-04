@@ -9,7 +9,7 @@ The system brings together loan management, financial calculations, risk monitor
 ## Main Features
 
 - **Dashboard** – View important loan and banking information.
-- **Loan Applications** – Manage borrower details and loan applications.
+- **Loan Applications** – Manage borrower details, Customer Service Document Collection Vault (`DOC-XXXX`), read-only document picture viewer (`assets/jpg/`), Loan Officer missing-document requests, PII masking, and official loan applications.
 - **Credit Assessment** – Review borrower information and available credit-risk results.
 - **Debt Analysis** – Calculate debt and repayment affordability.
 - **Loan Management** – View loan records, repayment schedules, and outstanding balances.

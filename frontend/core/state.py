@@ -450,6 +450,172 @@ def _make_initial_handoffs() -> list[dict[str, Any]]:
     ]
 
 
+DOCUMENT_PACKET_STATUSES: tuple[str, ...] = (
+    "Submitted to Loan Officer",
+    "Missing Documents",
+    "Verified / Ready",
+    "Converted to Application",
+)
+
+
+def _make_initial_document_packets() -> list[dict[str, Any]]:
+    """Seed illustrative in-session sensitive document packets collected by Customer Service."""
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    return [
+        {
+            "packet_id": "DOC-2026-0001",
+            "applicant_name": "Nary Sokha",
+            "borrower_type": "Personal",
+            "province": "Phnom Penh",
+            "phone": "+855 12 884 210",
+            "relative_phone": "+855 17 443 912",
+            "email": "nary.sokha@example.com",
+            "facebook_url": "https://facebook.com/nary.sokha",
+            "residence_doc_type": "Family record book",
+            "status": "Submitted to Loan Officer",
+            "linked_application_id": None,
+            "missing_items": [],
+            "missing_note": "",
+            "collection_note": "Original National ID sighted at front desk; 6-month bank statement attached.",
+            "collected_by": "Customer service officer",
+            "created_at": now_str,
+            "updated_at": now_str,
+            "documents": {
+                "id_card_front": {
+                    "label": "ID card or passport (front side)",
+                    "file_name": "nary_id_front.jpg",
+                    "asset_path": "assets/jpg/nary_id_front.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "73.2 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+                "residence_doc": {
+                    "label": "Family record book",
+                    "file_name": "nary_family_book.jpg",
+                    "asset_path": "assets/jpg/nary_family_book.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "272.5 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+                "bank_statement": {
+                    "label": "Bank statement",
+                    "file_name": "nary_bank_statement.jpg",
+                    "asset_path": "assets/jpg/nary_bank_statement.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "80.1 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+                "income_proof": {
+                    "label": "Income proof",
+                    "file_name": "nary_income_proof.jpg",
+                    "asset_path": "assets/jpg/nary_income_proof.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "22.1 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+                "borrower_face": {
+                    "label": "Borrower photo (face)",
+                    "file_name": "nary_face.jpg",
+                    "asset_path": "assets/jpg/nary_face.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "32.2 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+                "cbc_form": {
+                    "label": "CBC form",
+                    "file_name": "nary_cbc_form.jpg",
+                    "asset_path": "assets/jpg/nary_cbc_form.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "116.2 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+            },
+            "activity_log": [
+                {
+                    "timestamp": now_str,
+                    "actor": "Customer service officer",
+                    "event": "Document packet DOC-2026-0001 collected and delivered to Loan Officer",
+                }
+            ],
+        },
+        {
+            "packet_id": "DOC-2026-0002",
+            "applicant_name": "Piseth Chhorn",
+            "borrower_type": "Business",
+            "province": "Siem Reap",
+            "phone": "+855 89 512 309",
+            "relative_phone": "+855 12 309 778",
+            "email": "",
+            "facebook_url": "",
+            "residence_doc_type": "Carnet de Résidence",
+            "status": "Missing Documents",
+            "linked_application_id": None,
+            "missing_items": ["Bank statement", "CBC form"],
+            "missing_note": "Please collect the latest 6-month bank statement and signed CBC consent form.",
+            "collection_note": "Initial KYC collected; customer returning with bank statement.",
+            "collected_by": "Customer service officer",
+            "created_at": now_str,
+            "updated_at": now_str,
+            "documents": {
+                "id_card_front": {
+                    "label": "ID card or passport (front side)",
+                    "file_name": "piseth_id_front.jpg",
+                    "asset_path": "assets/jpg/piseth_id_front.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "190.9 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+                "residence_doc": {
+                    "label": "Carnet de Résidence",
+                    "file_name": "piseth_carnet_residence.jpg",
+                    "asset_path": "assets/jpg/piseth_carnet_residence.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "157.2 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+                "income_proof": {
+                    "label": "Income proof",
+                    "file_name": "piseth_income_proof.jpg",
+                    "asset_path": "assets/jpg/piseth_income_proof.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "98.6 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+                "borrower_face": {
+                    "label": "Borrower photo (face)",
+                    "file_name": "piseth_face.jpg",
+                    "asset_path": "assets/jpg/piseth_face.jpg",
+                    "mime_type": "image/jpeg",
+                    "size_label": "235.4 KB",
+                    "uploaded_at": now_str,
+                    "uploaded_by": "Customer service officer",
+                },
+            },
+            "activity_log": [
+                {
+                    "timestamp": now_str,
+                    "actor": "Customer service officer",
+                    "event": "Document packet DOC-2026-0002 submitted to Loan Officer",
+                },
+                {
+                    "timestamp": now_str,
+                    "actor": "Loan officer",
+                    "event": "Requested missing documents: Bank statement, CBC form",
+                },
+            ],
+        },
+    ]
+
+
 def init_session_state() -> None:
     """Initialize FinGuard AI shared session state once per user session."""
     if "staff_role" not in st.session_state:
@@ -460,6 +626,10 @@ def init_session_state() -> None:
         st.session_state.selected_app_id = st.session_state.loan_records[0]["application_id"]
     if "handoff_messages" not in st.session_state:
         st.session_state.handoff_messages = _make_initial_handoffs()
+    if "document_packets" not in st.session_state:
+        st.session_state.document_packets = _make_initial_document_packets()
+    if "selected_packet_id" not in st.session_state:
+        st.session_state.selected_packet_id = st.session_state.document_packets[0]["packet_id"]
 
 
 def add_handoff(
@@ -580,6 +750,74 @@ def next_application_id() -> str:
         if parts and parts[-1].isdigit():
             max_num = max(max_num, int(parts[-1]))
     return f"FG-2026-{max_num + 1:04d}"
+
+
+def get_document_packets() -> list[dict[str, Any]]:
+    """Return the in-session sensitive Document Vault packets."""
+    init_session_state()
+    return st.session_state.document_packets
+
+
+def get_document_packet_by_id(packet_id: str | None) -> dict[str, Any] | None:
+    """Look up a single sensitive document packet by packet ID."""
+    if not packet_id:
+        return None
+    for pkt in get_document_packets():
+        if pkt["packet_id"] == packet_id:
+            return pkt
+    return None
+
+
+def next_document_packet_id() -> str:
+    """Generate the next sequential Document Collection packet ID."""
+    packets = get_document_packets()
+    max_num = 0
+    for pkt in packets:
+        parts = pkt["packet_id"].split("-")
+        if parts and parts[-1].isdigit():
+            max_num = max(max_num, int(parts[-1]))
+    return f"DOC-2026-{max_num + 1:04d}"
+
+
+def mask_pii_value(value: str | None, kind: str = "phone") -> str:
+    """Mask direct PII strings for roles without document_vault.view_pii permission."""
+    raw = (value or "").strip()
+    if not raw or raw == "Not provided":
+        return "Protected (PII)"
+    if kind == "email" and "@" in raw:
+        local, domain = raw.split("@", 1)
+        return f"{local[:1]}•••@{domain}"
+    if kind == "phone" and len(raw) >= 4:
+        return f"•••• ••{raw[-3:]}"
+    return "Protected (PII)"
+
+
+def extract_deidentified_doc_features(packet: dict[str, Any] | None) -> dict[str, Any]:
+    """Return PII-free document completeness features suitable for downstream roles and ML."""
+    docs = (packet or {}).get("documents") or {}
+    required_keys = (
+        "id_card_front",
+        "residence_doc",
+        "bank_statement",
+        "income_proof",
+        "borrower_face",
+        "cbc_form",
+    )
+    optional_keys = ("employee_id_card", "workplace_photo")
+    req_present = sum(1 for k in required_keys if k in docs)
+    opt_present = sum(1 for k in optional_keys if k in docs)
+    return {
+        "doc_completeness_pct": round((req_present / len(required_keys)) * 100.0, 1),
+        "required_docs_count": req_present,
+        "required_docs_total": len(required_keys),
+        "optional_docs_count": opt_present,
+        "has_id_card": "id_card_front" in docs,
+        "has_residence_doc": "residence_doc" in docs,
+        "has_bank_statement": "bank_statement" in docs,
+        "has_income_proof": "income_proof" in docs,
+        "has_borrower_face": "borrower_face" in docs,
+        "has_cbc_form": "cbc_form" in docs,
+    }
 
 
 def refresh_record_metrics(record: dict[str, Any]) -> None:

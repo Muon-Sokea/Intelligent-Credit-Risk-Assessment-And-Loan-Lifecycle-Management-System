@@ -246,3 +246,39 @@ def test_role_network_live_simulation():
     at.button(key="at_sim_reset_btn").click().run()
     assert at.session_state["at_sim_count"] == 0
     assert at.session_state["at_sim_current"] is None
+
+
+def test_document_vault_rbac_mockups_and_pii_masking():
+    from frontend.core.permissions import can_perform_action
+    from frontend.core.state import (
+        _make_initial_document_packets,
+        extract_deidentified_doc_features,
+        mask_pii_value,
+    )
+    from frontend.dialogs.document_collection import resolve_document_media
+
+    assert can_perform_action("Customer service officer", "document_vault.collect")
+    assert not can_perform_action("Loan officer", "document_vault.collect")
+    assert can_perform_action("Loan officer", "document_vault.review")
+    assert not can_perform_action("Customer service officer", "document_vault.review")
+    assert not can_perform_action("Credit analyst", "document_vault.view_pii")
+    assert not can_perform_action("Risk management officer", "document_vault.view_pii")
+
+    assert mask_pii_value("+855 12 884 210", "phone").endswith("210")
+    assert "884" not in mask_pii_value("+855 12 884 210", "phone")
+    assert mask_pii_value("nary.sokha@example.com", "email") == "n•••@example.com"
+
+    packets = _make_initial_document_packets()
+    assert len(packets[0]["documents"]) == 6
+    assert len(packets[1]["documents"]) == 4
+    for pkt in packets:
+        for item in pkt["documents"].values():
+            media, is_img = resolve_document_media(item)
+            assert media is not None
+            assert is_img is True
+
+    feats = extract_deidentified_doc_features(packets[1])
+    assert feats["required_docs_count"] == 4
+    assert feats["required_docs_total"] == 6
+    assert feats["has_bank_statement"] is False
+    assert feats["has_cbc_form"] is False
